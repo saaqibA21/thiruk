@@ -249,17 +249,36 @@ const App = () => {
       return [...messages].reverse().find(m => m.role === 'ai' && (m.creativeType || m.isSpeech || isSpeechContent(m.content)));
    }, [messages]);
 
-   const handleDownloadSpeech = (speechText, creativeType = 'speech') => {
+   const handleDownloadSpeech = (speechText, creativeType = 'speech', userQuestion = '') => {
       if (!speechText) return;
       const meta = CREATIVE_META[creativeType] || CREATIVE_META.speech;
 
-      let title = meta.defaultFile;
-      const titleMatch = speechText.match(/(?:மேடைப்?\s*பேச்சு|இலக்கிய\s*உரை|செந்தமிழ்\s*கவிதை|திருக்குறள்\s*கவிதை|செந்தமிழ்\s*கட்டுரை|திருக்குறள்\s*கட்டுரை)[:\s-]+([^\n*]+)/i);
-      if (titleMatch && titleMatch[1]) {
-         title = `${meta.filePrefix}_${titleMatch[1].trim().replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_')}`;
+      const firstNonEmptyLine = (speechText.split(/\r?\n/).find(l => l.trim().length > 0) || '')
+         .replace(/\*\*/g, '')
+         .replace(/#{1,6}\s*/g, '')
+         .trim();
+      const titleMatch = speechText.match(/(?:மேடைப்?\s*பேச்சு|இலக்கிய\s*உரை|திருக்குறள்\s*உரை|செந்தமிழ்\s*கவிதை|திருக்குறள்\s*கவிதை|செந்தமிழ்\s*கட்டுரை|திருக்குறள்\s*கட்டுரை)[:\s-]+([^\n*]+)/i);
+      const extractedTopic = titleMatch && titleMatch[1] ? titleMatch[1].trim() : '';
+      const docTitle = extractedTopic || firstNonEmptyLine || meta.headerTitle;
+
+      let fileName = meta.defaultFile;
+      if (extractedTopic || firstNonEmptyLine) {
+         const safeSlug = docTitle.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_').slice(0, 60);
+         if (safeSlug) {
+            fileName = `${meta.filePrefix}_${safeSlug}`;
+         }
       }
 
-      const header = `=====================================================\nதிருக்குறள் AI நிபுணர் — ${meta.headerTitle}\nநாள்: ${new Date().toLocaleDateString('ta-IN')}\n=====================================================\n\n`;
+      const cleanQuestion = (userQuestion || '').trim();
+      const headerLines = [
+         '=====================================================',
+         `திருக்குறள் AI நிபுணர் — ${meta.headerTitle}`,
+         `தலைப்பு: ${docTitle}`,
+         ...(cleanQuestion ? [`கேள்வி: ${cleanQuestion}`] : []),
+         `நாள்: ${new Date().toLocaleDateString('ta-IN')}`,
+         '====================================================='
+      ];
+      const header = `${headerLines.join('\n')}\n\n`;
 
       const formattedSpeech = speechText
          .replace(/\*\*(.*?)\*\*/g, '$1')
@@ -271,7 +290,7 @@ const App = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${title}.txt`;
+      a.download = `${fileName}.txt`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -683,6 +702,7 @@ const App = () => {
          setMessages(prev => [...prev, { 
             role: 'ai', 
             content: aiAnswer, 
+            question: currentText,
             sources: aiSources,
             searchTerms: result.searchTerms || (result.targetWord ? [result.targetWord] : []),
             creativeType: detectedType || (isSpeech ? 'speech' : null),
@@ -996,11 +1016,12 @@ const App = () => {
                                        {m.role === 'ai' && (m.creativeType || m.isSpeech || isSpeechContent(m.content)) && (() => {
                                           const cType = m.creativeType || detectCreativeContentType(m.content) || 'speech';
                                           const cMeta = CREATIVE_META[cType] || CREATIVE_META.speech;
+                                          const resolvedQuestion = m.question || (i > 0 && messages[i - 1]?.role === 'user' ? messages[i - 1].content : '');
                                           return (
                                              <div className="speech-download-banner">
                                                 <button 
                                                    className="speech-download-action-btn"
-                                                   onClick={() => handleDownloadSpeech(m.content, cType)}
+                                                   onClick={() => handleDownloadSpeech(m.content, cType, resolvedQuestion)}
                                                    title={cMeta.titleAttr}
                                                    type="button"
                                                 >
@@ -1084,10 +1105,12 @@ const App = () => {
                                  {lastSpeechMsg && (() => {
                                     const lastType = lastSpeechMsg.creativeType || detectCreativeContentType(lastSpeechMsg.content) || 'speech';
                                     const lastMeta = CREATIVE_META[lastType] || CREATIVE_META.speech;
+                                    const lastIdx = messages.lastIndexOf(lastSpeechMsg);
+                                    const lastQuestion = lastSpeechMsg.question || (lastIdx > 0 && messages[lastIdx - 1]?.role === 'user' ? messages[lastIdx - 1].content : '');
                                     return (
                                        <button 
                                           className="kb-toggle-v2 speech-dl-input-btn" 
-                                          onClick={() => handleDownloadSpeech(lastSpeechMsg.content, lastType)} 
+                                          onClick={() => handleDownloadSpeech(lastSpeechMsg.content, lastType, lastQuestion)} 
                                           title={lastMeta.titleAttr}
                                           type="button"
                                        >
