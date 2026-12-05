@@ -33,8 +33,8 @@ export function normalizeTamil(text) {
 
 export function getTamilStem(word) {
   let w = normalizeTamil(word);
-  // Strip common Tamil nominal/verbal inflection suffixes & case markers
-  w = w.replace(/(?:ங்களை|ங்கள்|த்தின்|த்தில்|த்தோடு|த்த|ுக்கு|ிற்கு|ற்கு|க்கு|ோடு|ுடன்|ஆல்|இல்|இன்|ஐ|ம்|ன்|ு|்)$/, '');
+  // Strip common Tamil nominal/verbal inflection suffixes & case markers (including sandhi glides ய்/வ்)
+  w = w.replace(/(?:ங்களை|ங்கள்|த்தின்|த்தில்|த்தோடு|த்த|யின்|யால்|யில்|யை|யோடு|யுடன்|வின்|வால்|வில்|வின்றி|ுக்கு|ிற்கு|ற்கு|க்கு|ோடு|ுடன்|ின்|ில்|ால்|ம்|ன்|ு|்)$/, '');
   return w;
 }
 
@@ -524,9 +524,49 @@ function sanitizeResponse(rawAnswer) {
     return rawAnswer;
 }
 
+export function parseUraiRequestFields(text) {
+    if (!text || typeof text !== 'string') return {};
+    const extractField = (labelRegex) => {
+        const re = new RegExp(`(?:\\*\\*)?${labelRegex}(?:\\*\\*)?\\s*[:：-]\\s*(?:\\*\\*)?\\s*([^\\n]+)`, 'i');
+        const m = text.match(re);
+        return m && m[1] ? m[1].replace(/\*\*/g, '').replace(/^\[|\]$/g, '').trim() : '';
+    };
+
+    const topic = extractField('தலைப்பு');
+    const context = extractField('உரையாற்றும்\\s*சூழல்');
+    const purpose = extractField('பேச்சின்\\s*நோக்கம்');
+    const audience = extractField('பார்வையாளர்கள்');
+    let duration = extractField('உரையின்\\s*கால\\s*அளவு');
+
+    if (!duration) {
+        const durMatch = text.match(/(\b(?:3|5|10)\b)\s*(?:நிமிட(?:ங்கள்|ம்)?|min(?:ute)?s?)/i);
+        if (durMatch) {
+            duration = `${durMatch[1]} நிமிடங்கள்`;
+        }
+    }
+
+    const durationMins = parseInt((duration || '').match(/\d+/)?.[0] || '5', 10);
+    return {
+        topic,
+        context,
+        purpose,
+        audience,
+        duration: duration || `${durationMins} நிமிடங்கள்`,
+        durationMins: [3, 5, 10].includes(durationMins) ? durationMins : (durationMins <= 3 ? 3 : durationMins >= 8 ? 10 : 5)
+    };
+}
+
 export function detectCreativeMode(query) {
     if (!query || typeof query !== 'string') return null;
     const q = query.toLowerCase();
+
+    // 0. Structured Urai request takes top priority (avoid false speech match on 'பேச்சின் நோக்கம்' / 'மேடைப் பேச்சு நடையில்')
+    if (
+        q.includes('உரை உருவாக்குவதற்கான கோரிக்கை') ||
+        (q.includes('உரையாற்றும் சூழல்') && q.includes('பேச்சின் நோக்கம்'))
+    ) {
+        return 'urai';
+    }
 
     // 1. Kavithai (Poetry)
     const kavithaiMatch = [
@@ -544,7 +584,7 @@ export function detectCreativeMode(query) {
 
     // 3. Stage Speech (explicit stage speech / talk / enhance speech)
     const speechKeywords = [
-        'மேடைப் பேச்சு', 'மேடை பேச்சு', 'மேடைப்பேச்சு', 'மேடை உரை', 'பேச்சுப் போட்டி', 'பேச்சுப்போட்டி',
+        'மேடைப் பேச்சு', 'மேடை பேச்சு', 'மேடைப்பேச்சு', 'பேச்சுப் போட்டி', 'பேச்சுப்போட்டி',
         'சொற்பொழிவு', 'சொற்ப்பொழிவு', 'உரையாற்ற', 'பேச வேண்டும்', 'பேச்சு தயார்', 'பேசுங்கள்', 'பேசுக', 'உரையாற்றுக',
         'பேச்சு', 'ஸ்பீச்', 'ஸ்பிச்', 'ஸ்பீச்ச்', 'ஸ்பீச்ச', 'எ ஸ்பீச்', 'ஒரு ஸ்பீச்',
         'speech', 'oratory', 'stage speech', 'speech on', 'talk on', 'elocution', 'speech about', 'speech for', 'write a speech',
@@ -553,9 +593,9 @@ export function detectCreativeMode(query) {
     ];
     if (speechKeywords.some(kw => q.includes(kw))) return 'speech';
 
-    // 4. Urai (Literary Discourse / Prose Commentary)
+    // 4. Urai (Spoken Tamil Stage Discourse / Urai)
     const uraiMatch = [
-        'இலக்கிய உரை', 'விளக்க உரை', 'பொழிப்புரை', 'பொருளுரை', 'கருத்துரை', 'சிறப்புரை', 'உரை தயார்'
+        'மேடை உரை', 'இலக்கிய உரை', 'விளக்க உரை', 'பொழிப்புரை', 'பொருளுரை', 'கருத்துரை', 'சிறப்புரை', 'உரை தயார்'
     ].some(kw => q.includes(kw))
         || /(?:^|[\s,'"])உரை(?:கள்|யும்|யை|பற்றி|தயார்|எழுது|தாருங்கள்|வேண்டும்)?(?:$|[\s,.'"?])/i.test(q)
         || /\b(?:urai|discourse)\b/i.test(q);
@@ -582,7 +622,7 @@ export function detectCreativeContentType(text) {
     if (!text || typeof text !== 'string') return null;
     if (text.includes('செந்தமிழ் கவிதை:') || text.includes('திருக்குறள் கவிதை:')) return 'kavithai';
     if (text.includes('செந்தமிழ் கட்டுரை:') || text.includes('திருக்குறள் கட்டுரை:')) return 'katturai';
-    if (text.includes('இலக்கிய உரை:') || text.includes('திருக்குறள் உரை:')) return 'urai';
+    if (text.includes('மேடை உரை:') || text.includes('இலக்கிய உரை:') || text.includes('திருக்குறள் உரை:')) return 'urai';
     if (
         text.includes('செந்தமிழ் மேடைப் பேச்சு') ||
         text.includes('மேடைப் பேச்சு') ||
@@ -640,25 +680,28 @@ export function buildDeterministicTamilSpeech(topic, kurals) {
     return speech;
 }
 
-export function buildDeterministicTamilUrai(topic, kurals) {
-    const title = cleanCreativeTopic(topic);
-    let urai = `**இலக்கிய உரை: ${title}**\n\n` +
-               `**மையக் கருப்பொருள் அறிமுகம்:**\n` +
-               `தமிழ் இலக்கிய வானில் கலங்கரை விளக்கமாய்த் திகழும் திருக்குறளில், **"${title}"** குறித்த வாழ்வியல் நுட்பங்கள் மிக ஆழமாகவும் தெளிவாகவும் எடுத்துரைக்கப்பட்டுள்ளன.\n\n`;
+export function buildDeterministicTamilUrai(topic, kurals, uraiFields = {}) {
+    const title = (uraiFields.topic && uraiFields.topic.trim()) || cleanCreativeTopic(topic);
+    const context = uraiFields.context || 'இலக்கிய மேடை';
+    const audience = uraiFields.audience || 'தமிழன்பர்கள் & பொதுமக்கள்';
+    const purpose = uraiFields.purpose || `${title} குறித்த வாழ்வியல் விழுமியங்களை உணர்த்துதல்`;
+    const duration = uraiFields.duration || '5 நிமிடங்கள்';
 
-    kurals.slice(0, 3).forEach((k, idx) => {
-        urai += `**குறள் உரை ஆய்வு ${idx + 1} (குறள் ${k.Number}):**\n` +
-                `> *"**${k.Line1}**\n` +
-                `> **${k.Line2}**"*\n\n` +
-                (k.mv ? `• **பொழிப்புரை (மு.வ வழி):** ${k.mv}\n` : '') +
-                (k.sp ? `• **தெளிவுரை (பாப்பையா வழி):** ${k.sp}\n` : '') +
-                (k.mk ? `• **கருத்துரை (கலைஞர் வழி):** ${k.mk}\n` : '') +
-                (k.contextMeaning ? `• **சூழல் நுட்பம்:** ${k.contextMeaning}\n` : '') +
-                `\n`;
+    let urai = `**மேடை உரை: ${title}**\n` +
+               `*(சூழல்: ${context} | பார்வையாளர்கள்: ${audience} | கால அளவு: ${duration})*\n\n` +
+               `அவையில் வீற்றிருக்கும் சான்றோர் பெருமக்களே, ${audience} அனைவருக்கும் என் பணிவான செந்தமிழ் வணக்கம்!\n\n` +
+               `இந்த இனிய **${context}** நிகழ்வில், **"${title}"** என்ற தலைப்பில் உங்கள் முன் பேசுவதைப் பெரும் பேறாகக் கருதுகிறேன். ${purpose} என்பதே இன்றைய என் உரையின் மையச் சிந்தனையாகும்.\n\n` +
+               `நாம் அன்றாட வாழ்வில் சற்று நின்று சிந்தித்துப் பார்ப்போமா? நம் முன்னோடியாம் தெய்வப்புலவர் திருவள்ளுவர் இரண்டாயிரம் ஆண்டுகளுக்கு முன்பே இதற்குத் தெளிவான விடையைத் தந்துள்ளார்!\n\n`;
+
+    kurals.slice(0, 3).forEach((k) => {
+        urai += `**குறள் எண் ${k.Number}:**\n` +
+                `"${k.Line1}\n` +
+                `${k.Line2}"\n\n` +
+                `**பொருள்:** ${k.mv || k.sp || k.mk}\n\n` +
+                `பாருங்கள்! இந்த ${context} மேடையில் நாம் கூடியிருக்கும் தருணத்தில் இக்குறள் எவ்வளவு பொருத்தமாக உள்ளது என்பதை எண்ணிப் பாருங்கள். நம் அன்றாட வாழ்க்கையிலும், சமூக உறவுகளிலும் இக்குறளின் நெறியைக் கடைப்பிடித்தால் மாற்றம் தானாக மலரும் அல்லவா?\n\n`;
     });
 
-    urai += `**தொகுப்புரை:**\n` +
-            `மேற்கண்ட குறட்பாக்கள் காட்டும் அறநெறியை வாழ்வில் கடைப்பிடிப்பதே உண்மையான மேன்மையாகும்.`;
+    urai += `அன்பர்களே! வெறும் சொற்களோடு நின்றுவிடாமல், வள்ளுவர் காட்டிய இந்தப் பாதையில் நாம் ஒவ்வொருவரும் உறுதியோடு நடைபோடுவோம். சிந்தனையில் தெளிவும் செயலில் நேர்மையும் கொண்டு சிறந்த சமுதாயத்தைக் கட்டமைப்போம் என்று கூறி விடைபெறுகிறேன். நன்றி, வணக்கம்!`;
     return urai;
 }
 
@@ -794,20 +837,31 @@ export class KuralAI {
 
     async handleCreativeRequest(question, queryForSearch, mode = 'speech') {
         const isEnhance = mode === 'speech' && (isEnhanceSpeechRequest(question) || isEnhanceSpeechRequest(queryForSearch));
-        
+        const uraiFields = mode === 'urai' ? parseUraiRequestFields(question) : {};
+
         // Extract meaningful search terms for Kural matching
-        let cleanForSearch = cleanCreativeTopic(queryForSearch
+        const rawTopicSource = (mode === 'urai' && uraiFields.topic)
+            ? `${uraiFields.topic} ${uraiFields.purpose || ''}`.trim()
+            : queryForSearch;
+
+        let cleanForSearch = cleanCreativeTopic(rawTopicSource
             .replace(/(?:give\s*me\s*a\s*speech|give\s*me\s*speech|give\s*me|write\s*a\s*speech|write\s*speech|write\s*an?\s*essay|write\s*a\s*poem|speech\s*on|speech\s*about|speech\s*for|speech\s*guidance|talk\s*on|talk\s*about|stage\s*speech|oratory|elocution|பேச்சுப்\s*போட்டி|பேச்சுப்போட்டி|தயார்\s*செய்து|தயார்\s*பண்ணு|ஸ்பீச்|ஸ்பிச்|குறள்\s*சேர்த்து|குறள்களை\s*இணைத்து|add\s*kural|insert\s*kural|enhance\s*speech)+/gi, ' '));
 
-        const lowerClean = cleanForSearch.toLowerCase();
+        const topicSearchSeed = (mode === 'urai' && uraiFields.topic) ? uraiFields.topic : cleanForSearch;
+        const lowerClean = topicSearchSeed.toLowerCase();
         if (TRANSLITERATION_MAP[lowerClean]) {
             cleanForSearch = TRANSLITERATION_MAP[lowerClean];
+        } else if (mode === 'urai' && uraiFields.topic) {
+            cleanForSearch = uraiFields.topic;
         }
 
         // Ground strictly in our dataset: explicit Kural #, Athigaram, or keyword search
         let matchingKurals = [];
         let searchTerms = [];
         let targetWord = cleanForSearch;
+        const kuralLimit = mode === 'urai'
+            ? (uraiFields.durationMins <= 3 ? 3 : uraiFields.durationMins >= 10 ? 5 : 4)
+            : 4;
 
         const kuralNumMatch = question.match(/(?:குறள்|kural|thirukkural)\s*(?:எண்|no|number|#)?\s*[:\-\s]*(\b\d{1,4}\b)/i)
             || question.match(/(\b\d{1,4}\b)\s*(?:வது|ஆம்|th|st|nd|rd)?\s*(?:குறள்|kural)/i);
@@ -822,10 +876,35 @@ export class KuralAI {
         }
 
         if (matchingKurals.length === 0) {
-            const searchRes = await this.search(cleanForSearch || queryForSearch);
+            // Prioritize direct Athigaram match on topic or stemmed topic words (e.g., "கல்வியின் வலிமை" -> "கல்வி")
+            const topicWords = (cleanForSearch || '').split(/\s+/).filter(w => w.length >= 2);
+            let searchRes = null;
+            for (const tw of [cleanForSearch, ...topicWords, ...topicWords.map(w => getTamilStem(w))]) {
+                if (!tw || tw.length < 2) continue;
+                const ath = getAthigaramDetails(tw, this.dataset);
+                if (ath && ath.kurals?.length > 0) {
+                    searchRes = { results: ath.kurals, searchTerms: [ath.chapterName], targetWord: ath.chapterName };
+                    break;
+                }
+            }
+            if (!searchRes) {
+                searchRes = await this.search(cleanForSearch || queryForSearch);
+            }
+            if ((!searchRes.results || searchRes.results.length === 0) && mode === 'urai' && uraiFields.purpose) {
+                searchRes = await this.search(uraiFields.purpose);
+            }
+            if ((!searchRes.results || searchRes.results.length === 0) && cleanForSearch.includes(' ')) {
+                for (const word of topicWords) {
+                    const wordRes = await this.search(word);
+                    if (wordRes.results && wordRes.results.length > 0) {
+                        searchRes = wordRes;
+                        break;
+                    }
+                }
+            }
             matchingKurals = (searchRes.results && searchRes.results.length > 0)
-                ? searchRes.results.slice(0, 4)
-                : this.dataset.slice(0, 3);
+                ? searchRes.results.slice(0, kuralLimit)
+                : this.dataset.slice(0, Math.min(3, kuralLimit));
             searchTerms = searchRes.searchTerms || [];
             targetWord = searchRes.targetWord || cleanForSearch;
         }
@@ -862,13 +941,18 @@ ${k.Line2}"
                 promptLine: 'வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களை மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் ஒரு கம்பீரமான மேடைப் பேச்சைத் தயார் செய்து தாருங்கள்.'
             },
             urai: {
-                role: 'classical Tamil Commentator & Literary Scholar (செந்தமிழ் இலக்கிய உரையாசிரியர்)',
-                task: 'Write a deeply insightful, authentic classical Tamil prose discourse / commentary (இலக்கிய உரை / பொழிப்புரை) grounded strictly in the provided Thirukkurals and scholar commentaries (Mu. Va, Pappaiah, Kalaignar).',
-                structure: `   - தலைப்பு: **இலக்கிய உரை: [தலைப்பு]**
-   - மையக் கருப்பொருள் அறிமுகம்
-   - ஒவ்வொரு வழங்கப்பட்ட குறளுக்கும்: குறள் எண் + குறள் மேற்கோள் (> "..."), பதவுரை / பொழிப்புரை, சொல் நுட்பம் & இலக்கிய நயம்
-   - வாழ்வியல் தொகுப்புரை`,
-                promptLine: 'கீழே வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களையும் அவற்றின் உரைத் தரவுகளையும் மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் ஆழமான இலக்கிய உரையை (Urai) எழுதுங்கள்.'
+                role: 'master Tamil Stage Orator and Thirukkural Scholar (தமிழ் மேடைப் பேச்சாளர் & திருக்குறள் அறிஞர்)',
+                task: `Generate a natural, inspiring, directly speakable Tamil stage Urai (உரை) tailored to the exact occasion (${uraiFields.context || 'இலக்கிய மேடை'}), audience (${uraiFields.audience || 'பொதுமக்கள்'}), purpose (${uraiFields.purpose || cleanForSearch}), and duration (${uraiFields.duration || '5 நிமிடங்கள்'}).`,
+                structure: `   - தலைப்பு: **மேடை உரை: ${uraiFields.topic || '[தலைப்பு]'}**
+   - உரை அமைப்பு (7 சிறப்பு விதிகள்):
+     1. உரை இயல்பான தமிழ் மேடைப் பேச்சு நடையில் நேரடியாக மேடையில் பேசுவதற்கு ஏற்றவாறு இருக்க வேண்டும் (கட்டுரை தலைப்புகளான 'முன்னுரை', 'பொருளுரை', 'முடிவுரை' போன்றவற்றைத் தவிர்க்கவும்).
+     2. தலைப்பிற்கும் (${uraiFields.topic || cleanForSearch}) பேச்சின் நோக்கத்திற்கும் (${uraiFields.purpose || cleanForSearch}) பொருத்தமான வழங்கப்பட்ட திருக்குறள்கள் கட்டாயம் இடம்பெற வேண்டும்.
+     3. ஒவ்வொரு குறளும் அதன் சரியான எண் (எ.கா: குறள் எண் ...), முழுமையான ஈரடி குறள், மற்றும் தெளிவான பொருளுடன் இடம்பெற வேண்டும்.
+     4. குறள்களின் கருத்துகள் பேசும் சூழலுடனும் (${uraiFields.context || 'இலக்கிய மேடை'}) பார்வையாளர்களுடனும் (${uraiFields.audience || 'பொதுமக்கள்'}) நேரடியாகத் தொடர்புபடுத்தப்பட வேண்டும்.
+     5. அவையடக்கம், கருத்து விளக்கம், பார்வையாளர்களை நோக்கிய கேள்விகள், நடைமுறை எடுத்துக்காட்டுகள் மற்றும் வலிமையான முடிவுரை இயல்பான பேச்சு ஓட்டத்துடன் இடம்பெற வேண்டும்.
+     6. ${uraiFields.durationMins <= 3 ? 'சுமார் 3 நிமிடப் பேச்சுக்கு ஏற்ற சுருக்கமான, கூர்மையான அளவில் (~350-450 சொற்கள்)' : uraiFields.durationMins >= 10 ? 'சுமார் 10 நிமிடப் பேச்சுக்கு ஏற்ற விரிவான, ஆழமான அளவில் (~1100-1350 சொற்கள்)' : 'சுமார் 5 நிமிடப் பேச்சுக்கு ஏற்ற நிறைவான அளவில் (~600-800 சொற்கள்)'} அமைக்க வேண்டும்.
+     7. தவறான அல்லது கற்பனையான திருக்குறள்களை ஒருபோதும் உருவாக்கக்கூடாது — கீழே உள்ள தரவுகளிலிருந்து மட்டுமே பயன்படுத்த வேண்டும்.`,
+                promptLine: `உரை உருவாக்குவதற்கான விவரங்கள் — தலைப்பு: ${uraiFields.topic || cleanForSearch} | உரையாற்றும் சூழல்: ${uraiFields.context || 'இலக்கிய மேடை'} | பேச்சின் நோக்கம்: ${uraiFields.purpose || cleanForSearch} | பார்வையாளர்கள்: ${uraiFields.audience || 'பொதுமக்கள்'} | கால அளவு: ${uraiFields.duration || '5 நிமிடங்கள்'}. வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களை மட்டுமே பயன்படுத்தி, மேடையில் நேரடியாகப் பேசக்கூடிய இயல்பான தமிழ் உரையை உருவாக்குங்கள்.`
             },
             kavithai: {
                 role: 'celebrated Classical & Modern Tamil Poet (செந்தமிழ்ப் புலவர் / கவிஞர்)',
@@ -928,7 +1012,7 @@ ${question}`;
         // 2. Deterministic Offline Fallback (100% Authentic Dataset Grounded)
         let fallbackOutput;
         if (mode === 'urai') {
-            fallbackOutput = buildDeterministicTamilUrai(cleanForSearch || question, enrichedKurals);
+            fallbackOutput = buildDeterministicTamilUrai(cleanForSearch || question, enrichedKurals, uraiFields);
         } else if (mode === 'kavithai') {
             fallbackOutput = buildDeterministicTamilKavithai(cleanForSearch || question, enrichedKurals);
         } else if (mode === 'katturai') {

@@ -224,9 +224,9 @@ const App = () => {
       },
       urai: {
          defaultFile: 'திருக்குறள்_உரை',
-         filePrefix: 'இலக்கிய_உரை',
-         headerTitle: 'இலக்கிய உரை',
-         buttonLabel: 'இலக்கிய உரையைப் பதிவிறக்கு (Download Urai .txt)',
+         filePrefix: 'மேடை_உரை',
+         headerTitle: 'மேடை உரை',
+         buttonLabel: 'உரையைப் பதிவிறக்கு (Download Urai .txt)',
          titleAttr: 'உருவாக்கப்பட்ட உரையைப் பதிவிறக்கு (Download Urai Text)'
       },
       kavithai: {
@@ -257,7 +257,7 @@ const App = () => {
          .replace(/\*\*/g, '')
          .replace(/#{1,6}\s*/g, '')
          .trim();
-      const titleMatch = speechText.match(/(?:மேடைப்?\s*பேச்சு|இலக்கிய\s*உரை|திருக்குறள்\s*உரை|செந்தமிழ்\s*கவிதை|திருக்குறள்\s*கவிதை|செந்தமிழ்\s*கட்டுரை|திருக்குறள்\s*கட்டுரை)[:\s-]+([^\n*]+)/i);
+      const titleMatch = speechText.match(/(?:மேடைப்?\s*பேச்சு|மேடை\s*உரை|இலக்கிய\s*உரை|திருக்குறள்\s*உரை|செந்தமிழ்\s*கவிதை|திருக்குறள்\s*கவிதை|செந்தமிழ்\s*கட்டுரை|திருக்குறள்\s*கட்டுரை)[:\s-]+([^\n*]+)/i);
       const extractedTopic = titleMatch && titleMatch[1] ? titleMatch[1].trim() : '';
       const docTitle = extractedTopic || firstNonEmptyLine || meta.headerTitle;
 
@@ -318,6 +318,32 @@ const App = () => {
 
    const [apiKey, setApiKey] = useState(getInitialKey());
    const [showSettings, setShowSettings] = useState(false);
+   const [showUraiModal, setShowUraiModal] = useState(false);
+   const [uraiForm, setUraiForm] = useState({
+      topic: '',
+      context: 'இலக்கிய மேடை',
+      purpose: '',
+      audience: 'பொதுமக்கள்',
+      duration: '5 நிமிடங்கள்'
+   });
+
+   const handleSubmitUraiForm = (e) => {
+      e.preventDefault();
+      const topic = uraiForm.topic.trim();
+      const purpose = uraiForm.purpose.trim() || `${topic} குறித்து திருக்குறள் வழி வாழ்வியல் கருத்துகளை வலியுறுத்தல்`;
+      if (!topic) return;
+
+      const formattedUraiRequest =
+         `**உரை உருவாக்குவதற்கான கோரிக்கை**\n\n` +
+         `**தலைப்பு:** ${topic}\n` +
+         `**உரையாற்றும் சூழல்:** ${uraiForm.context}\n` +
+         `**பேச்சின் நோக்கம்:** ${purpose}\n` +
+         `**பார்வையாளர்கள்:** ${uraiForm.audience}\n` +
+         `**உரையின் கால அளவு:** ${uraiForm.duration}`;
+
+      setShowUraiModal(false);
+      handleAsk(formattedUraiRequest);
+   };
    const [showIntro, setShowIntro] = useState(() => {
       return !sessionStorage.getItem('thirukural_intro_seen');
    });
@@ -729,14 +755,14 @@ const App = () => {
       setQuery(prev => prev + char);
    };
 
-   const parseFormattedContent = (content, msgSources = [], searchTerms = []) => {
+   const parseFormattedContent = (content, msgSources = [], searchTerms = [], skipDedupe = false) => {
       if (!content || !content.trim()) return null;
       const lines = content.split('\n').filter(l => l.trim() !== '');
       if (lines.length === 0) return null;
 
       return lines.map((line, idx) => {
-         // If cards are displayed below, suppress duplicate Kural bullets or Kural couplets in text
-         if (msgSources && msgSources.length > 0) {
+         // If cards are displayed below, suppress duplicate Kural bullets or Kural couplets in text (except for full creative speeches/urai/poems/essays)
+         if (!skipDedupe && msgSources && msgSources.length > 0) {
             if (line.startsWith('• **குறள்') || line.startsWith('• குறள்')) {
                const matchNum = line.match(/•\s*\**குறள்\s*(\d+)/i);
                if (matchNum) {
@@ -981,7 +1007,11 @@ const App = () => {
                               <UsageInstructions />
                               <div className="whisper-chips-container">
                                  {WHISPER_PROMPTS.map((wp, i) => (
-                                    <button key={i} className="whisper-chip" onClick={() => handleAsk(wp.query)}>
+                                    <button
+                                       key={i}
+                                       className="whisper-chip"
+                                       onClick={() => wp.action === 'open_urai_modal' ? setShowUraiModal(true) : handleAsk(wp.query)}
+                                    >
                                        {wp.label}
                                     </button>
                                  ))}
@@ -1011,7 +1041,7 @@ const App = () => {
                                           </div>
                                        )}
                                        {m.content && (
-                                          <div className="bubble-text">{parseFormattedContent(m.content, m.sources, m.searchTerms)}</div>
+                                          <div className="bubble-text">{parseFormattedContent(m.content, m.sources, m.searchTerms, !!(m.creativeType || m.isSpeech || isSpeechContent(m.content)))}</div>
                                        )}
                                        {m.role === 'ai' && (m.creativeType || m.isSpeech || isSpeechContent(m.content)) && (() => {
                                           const cType = m.creativeType || detectCreativeContentType(m.content) || 'speech';
@@ -1553,6 +1583,106 @@ const App = () => {
                      setSharingCustomImage(null);
                   }} 
                />
+            )}
+         </AnimatePresence>
+
+         {/* Structured Urai Builder Modal */}
+         <AnimatePresence>
+            {showUraiModal && (
+               <div className="modal-backdrop-container" onClick={() => setShowUraiModal(false)}>
+                  <motion.div
+                     className="urai-builder-modal"
+                     initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                     animate={{ opacity: 1, scale: 1, y: 0 }}
+                     exit={{ opacity: 0, scale: 0.94, y: 16 }}
+                     onClick={(e) => e.stopPropagation()}
+                  >
+                     <div className="urai-modal-header">
+                        <div>
+                           <h3>உரை உருவாக்குவதற்கான கோரிக்கை</h3>
+                           <p>திருக்குறள் அடிப்படையிலான தமிழ் மேடை உரை</p>
+                        </div>
+                        <button className="urai-close-btn" onClick={() => setShowUraiModal(false)} type="button" aria-label="Close">
+                           <X size={18} />
+                        </button>
+                     </div>
+
+                     <form className="urai-builder-form" onSubmit={handleSubmitUraiForm}>
+                        <div className="urai-form-group">
+                           <label>தலைப்பு (Topic) *</label>
+                           <input
+                              type="text"
+                              required
+                              placeholder="எ.கா: கல்வியின் வலிமை / அறம் சார்ந்த சமுதாயம்"
+                              value={uraiForm.topic}
+                              onChange={(e) => setUraiForm(prev => ({ ...prev, topic: e.target.value }))}
+                           />
+                        </div>
+
+                        <div className="urai-form-row">
+                           <div className="urai-form-group">
+                              <label>உரையாற்றும் சூழல்</label>
+                              <select
+                                 value={uraiForm.context}
+                                 onChange={(e) => setUraiForm(prev => ({ ...prev, context: e.target.value }))}
+                              >
+                                 <option value="இலக்கிய மேடை">இலக்கிய மேடை</option>
+                                 <option value="அரசியல் பொதுக்கூட்டம்">அரசியல் பொதுக்கூட்டம்</option>
+                                 <option value="பள்ளி விழா">பள்ளி விழா</option>
+                                 <option value="கல்லூரி நிகழ்ச்சி">கல்லூரி நிகழ்ச்சி</option>
+                                 <option value="பட்டிமன்றம்">பட்டிமன்றம்</option>
+                                 <option value="சமூக விழிப்புணர்வு நிகழ்ச்சி">சமூக விழிப்புணர்வு நிகழ்ச்சி</option>
+                              </select>
+                           </div>
+
+                           <div className="urai-form-group">
+                              <label>பார்வையாளர்கள்</label>
+                              <select
+                                 value={uraiForm.audience}
+                                 onChange={(e) => setUraiForm(prev => ({ ...prev, audience: e.target.value }))}
+                              >
+                                 <option value="பொதுமக்கள்">பொதுமக்கள்</option>
+                                 <option value="மாணவர்கள்">மாணவர்கள்</option>
+                                 <option value="அரசியல் தலைவர்கள்">அரசியல் தலைவர்கள்</option>
+                                 <option value="அறிஞர்கள்">அறிஞர்கள்</option>
+                                 <option value="இளைஞர்கள்">இளைஞர்கள்</option>
+                              </select>
+                           </div>
+                        </div>
+
+                        <div className="urai-form-group">
+                           <label>பேச்சின் நோக்கம்</label>
+                           <textarea
+                              rows={2}
+                              placeholder="எதைப் பற்றி பேச வேண்டும், என்ன கருத்தை வலியுறுத்த வேண்டும்..."
+                              value={uraiForm.purpose}
+                              onChange={(e) => setUraiForm(prev => ({ ...prev, purpose: e.target.value }))}
+                           />
+                        </div>
+
+                        <div className="urai-form-group">
+                           <label>உரையின் கால அளவு</label>
+                           <div className="urai-duration-pills">
+                              {['3 நிமிடங்கள்', '5 நிமிடங்கள்', '10 நிமிடங்கள்'].map((dur) => (
+                                 <button
+                                    key={dur}
+                                    type="button"
+                                    className={`urai-dur-pill ${uraiForm.duration === dur ? 'active' : ''}`}
+                                    onClick={() => setUraiForm(prev => ({ ...prev, duration: dur }))}
+                                 >
+                                    {dur}
+                                 </button>
+                              ))}
+                           </div>
+                        </div>
+
+                        <div className="urai-modal-footer">
+                           <button type="button" className="urai-cancel-btn" onClick={() => setShowUraiModal(false)}>ரத்து</button>
+                           <button type="submit" className="urai-submit-btn">உரை உருவாக்கு</button>
+                        </div>
+                     </form>
+                  </motion.div>
+               </div>
             )}
          </AnimatePresence>
       </div>
