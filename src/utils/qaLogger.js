@@ -35,23 +35,26 @@ export function logQAInteraction({ query, answer, mode = 'chat', sources = [] })
     console.warn('[QALogger] LocalStorage write failed:', e);
   }
 
-  // 2. Try posting to local Express log server if running (port 5175)
-  try {
-    fetch('http://localhost:5175/api/log', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: entry.query,
-        answer: entry.answer,
-        timestamp: entry.timestamp,
-        mode: entry.mode,
-        sourceCount: entry.sourceCount
-      })
-    }).catch(() => {
-      // Server not running locally; safely ignore
-    });
-  } catch (e) {
-    // Ignore offline errors
+  // 2. Try posting to local Express log server only when running locally (port 5175)
+  const isLocalDev = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  if (isLocalDev) {
+    try {
+      fetch('http://localhost:5175/api/log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: entry.query,
+          answer: entry.answer,
+          timestamp: entry.timestamp,
+          mode: entry.mode,
+          sourceCount: entry.sourceCount
+        })
+      }).catch(() => {
+        // Server not running locally; safely ignore
+      });
+    } catch (e) {
+      // Ignore offline errors
+    }
   }
 }
 
