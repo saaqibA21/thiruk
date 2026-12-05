@@ -265,8 +265,8 @@ const App = () => {
 
    const getInitialKey = () => {
       try {
-         const envKey = import.meta.env.VITE_OPENAI_API_KEY;
-         if (envKey && envKey.length > 20 && envKey.startsWith('sk-')) return envKey;
+         const envKey = import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY;
+         if (envKey && envKey.trim().length > 10) return envKey.trim();
       } catch (e) { }
       return '';
    };

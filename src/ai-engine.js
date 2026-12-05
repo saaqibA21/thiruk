@@ -24,7 +24,6 @@ const TRIVIA_KNOWLEDGE = {
     "கடைசி": "திருக்குறளின் கடைசி குறள் (1330) 'ன்' என்ற மெய்யெழுத்தில் முடிகிறது ('ஊடுதல் காமத்திற்கு இன்பம்...')."
 };
 
-import OpenAI from 'openai';
 import { findAthigaram, ALL_ATHIGARAMS } from './utils/athigaramsData.js';
 
 // Unicode-aware Tamil stemmer and normalizer
@@ -632,7 +631,6 @@ export function buildDeterministicEnhancedSpeech(originalText, kurals) {
 export class KuralAI {
     constructor(dataset) {
         this.dataset = dataset;
-        this.openai = null;
         this.geminiKey = null;
         this.aiHistory = [];
     }
@@ -640,27 +638,38 @@ export class KuralAI {
     async init(apiKey) {
         const cleanKey = apiKey?.trim();
         if (cleanKey) {
-            if (cleanKey.startsWith('sk-')) {
-                const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-                const baseURL = isLocal ? 'http://localhost:5174/api-openai/v1' : 'https://api.openai.com/v1';
-                this.openai = new OpenAI({ apiKey: cleanKey, dangerouslyAllowBrowser: true, baseURL });
-            } else {
-                this.geminiKey = cleanKey;
-            }
+            this.geminiKey = cleanKey;
         }
         if (!this.geminiKey && typeof import.meta !== 'undefined' && import.meta.env) {
             this.geminiKey = import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY;
         }
     }
 
-    async callGemini(prompt, systemInstruction = '') {
+    async callGemini(prompt, systemInstruction = '', options = {}) {
         const key = this.geminiKey || (typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY) : null);
         if (!key) return null;
 
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+            const parts = [];
+            if (prompt) {
+                parts.push({ text: prompt });
+            }
+            if (options.imageBase64) {
+                const match = options.imageBase64.match(/^data:([^;]+);base64,(.+)$/);
+                if (match) {
+                    parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+                } else {
+                    parts.push({ inlineData: { mimeType: 'image/jpeg', data: options.imageBase64 } });
+                }
+            }
+
             const payload = {
-                contents: [{ parts: [{ text: prompt }] }]
+                contents: [{ role: 'user', parts }],
+                generationConfig: {
+                    temperature: options.temperature ?? 0.1,
+                    ...(options.maxOutputTokens ? { maxOutputTokens: options.maxOutputTokens } : {})
+                }
             };
             if (systemInstruction) {
                 payload.systemInstruction = { parts: [{ text: systemInstruction }] };
@@ -678,8 +687,12 @@ export class KuralAI {
             }
 
             const data = await res.json();
-            if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
-                return data.candidates[0].content.parts[0].text.trim();
+            const text = data.candidates?.[0]?.content?.parts
+                ?.map(p => p.text || '')
+                .join('')
+                .trim();
+            if (text) {
+                return text;
             }
         } catch (e) {
             console.error('Gemini API Error:', e);
@@ -740,7 +753,7 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
         const userPrompt = `கீழே கொடுக்கப்பட்டுள்ள தலைப்பு/உரைக்கு ஏற்ப, வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களை இடைஇடையே பொருத்தி, 100% தூய செந்தமிழில் ஒரு கம்பீரமான மேடைப் பேச்சைத் தயார் செய்து தாருங்கள். எந்தவொரு போலித் தகவலோ அல்லது ஆங்கிலச் சொல்லோ இருக்கக் கூடாது.\n\nபொருத்தமான உண்மைத் திருக்குறள்கள்:\n${kuralContext}\n\nபயனர் கோரிக்கை / உரை:\n${question}`;
 
         // 1. Try Gemini
-        const geminiOutput = await this.callGemini(userPrompt, systemInstruction);
+        const geminiOutput = await this.callGemini(userPrompt, systemInstruction, { temperature: 0.1 });
         if (geminiOutput && geminiOutput.length > 100) {
             return {
                 answer: geminiOutput.trim(),
@@ -750,32 +763,7 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
             };
         }
 
-        // 2. Try OpenAI
-        if (this.openai) {
-            try {
-                const response = await this.openai.chat.completions.create({
-                    model: "gpt-4o",
-                    messages: [
-                        { role: "system", content: systemInstruction },
-                        { role: "user", content: userPrompt }
-                    ],
-                    temperature: 0.1
-                });
-                const openAiOutput = response.choices[0].message.content.trim();
-                if (openAiOutput && openAiOutput.length > 100) {
-                    return {
-                        answer: openAiOutput,
-                        sources: enrichedKurals,
-                        searchTerms: searchRes.searchTerms,
-                        isSpeech: true
-                    };
-                }
-            } catch (err) {
-                console.error("OpenAI Speech Error:", err);
-            }
-        }
-
-        // 3. High-Quality Deterministic Oratorical Synthesizer (Offline Fallback - 100% Guaranteed Authentic)
+        // 2. High-Quality Deterministic Oratorical Synthesizer (Offline Fallback - 100% Guaranteed Authentic)
         const fallbackSpeech = isEnhance
             ? buildDeterministicEnhancedSpeech(question, enrichedKurals)
             : buildDeterministicTamilSpeech(cleanForSearch || question, enrichedKurals);
@@ -909,15 +897,17 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
             };
         }
         
-        // Step 1: If image only, perform quick OCR to get text for grounding
-        if (imageBase64 && queryForSearch.length < 5 && this.openai) {
+        // Step 1: If image only, perform quick OCR via Gemini to get text for grounding
+        if (imageBase64 && queryForSearch.length < 5 && this.geminiKey) {
             try {
-                const ocr = await this.openai.chat.completions.create({
-                    model: "gpt-4o",
-                    messages: [{ role: "user", content: [{ type: "text", text: "Transcribe ONLY the Tamil text from this image. No other text." }, { type: "image_url", image_url: { url: imageBase64 } }] }],
-                    max_tokens: 100
-                });
-                queryForSearch = normalizeTamil(ocr.choices[0].message.content.trim());
+                const ocrText = await this.callGemini(
+                    "Transcribe ONLY the Tamil text from this image. No other text.",
+                    "",
+                    { imageBase64, temperature: 0, maxOutputTokens: 150 }
+                );
+                if (ocrText) {
+                    queryForSearch = normalizeTamil(ocrText);
+                }
             } catch (e) { console.error("OCR Error:", e); }
         }
 
@@ -1147,9 +1137,8 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
             }
         }
 
-        // LLM Generative reasoning
-        const isValidKey = this.openai && this.openai.apiKey?.startsWith('sk-');
-        if (!isValidKey) {
+        // LLM Generative reasoning (Gemini)
+        const buildSearchFallback = () => {
             if (finalSources.length > 0) {
                 const count = finalSources.length;
                 const hasContextWord = finalTargetWord && finalTargetWord.length > 1;
@@ -1173,16 +1162,19 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
                 };
             }
             return { answer: "மன்னிக்கவும், இது குறித்த குறள்கள் கிடைக்கவில்லை.", sources: [], searchTerms: [] };
+        };
+
+        const activeGeminiKey = this.geminiKey || (typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY) : null);
+        const isValidKey = !!(activeGeminiKey && activeGeminiKey.trim().length > 10);
+        if (!isValidKey) {
+            return buildSearchFallback();
         }
 
         try {
-            const contextSources = imageBase64 ? finalSources.slice(0, 1) : finalSources;
+            const contextSources = imageBase64 ? finalSources.slice(0, 1) : finalSources.slice(0, 10);
             const context = contextSources.map(k => `Kural #${k.Number}: ${k.Line1} / ${k.Line2}\nContext Meaning of searched term: ${k.contextMeaning || k.mv}`).join('\n\n');
             
-            const messages = [
-                { 
-                    role: "system", 
-                    content: `You are an expert Thirukkural Scholar and Classical Tamil Linguistic Analyst.
+            const systemInstruction = `You are an expert Thirukkural Scholar and Classical Tamil Linguistic Analyst.
                     
                     ### STRICT DOMAIN GUARDRAILS (ABSOLUTE BOUNDARY):
                     - You are EXCLUSIVELY an AI Scholar for Thirukkural, Thiruvalluvar, and classical Tamil wisdom.
@@ -1204,16 +1196,20 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
                     ### VERIFICATION RULES:
                     1. Never hallucinate or invent word occurrence counts. Calculate exact facts.
                     2. Use ONLY exact classical Thirukkural texts and authenticated scholar commentaries (Mu. Va, Solomon Pappaiah, M. Karunanidhi).
-                    3. RESPOND IN CLEAR, SCHOLARLY TAMIL.` 
-                }
-            ];
+                    3. RESPOND IN CLEAR, SCHOLARLY TAMIL.`;
 
-            const userContent = [{ type: "text", text: isDirect ? question : `Context:\n${context}\n\nUser Question: ${question}` }];
-            if (imageBase64) userContent.push({ type: "image_url", image_url: { url: imageBase64 } });
-            messages.push({ role: "user", content: userContent });
+            const userPrompt = isDirect
+                ? question
+                : `Context:\n${context}\n\nUser Question: ${question}`;
 
-            const response = await this.openai.chat.completions.create({ model: "gpt-4o", messages: messages, temperature: 0 });
-            const rawOutput = response.choices[0].message.content.trim();
+            const rawOutput = await this.callGemini(userPrompt, systemInstruction, {
+                imageBase64,
+                temperature: 0
+            });
+            if (!rawOutput) {
+                return buildSearchFallback();
+            }
+
             const sanitized = sanitizeResponse(rawOutput);
             return { 
                 answer: sanitized, 
@@ -1223,6 +1219,9 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
             };
         } catch (err) {
             console.error("AI Error:", err);
+            if (finalSources.length > 0) {
+                return buildSearchFallback();
+            }
             return { answer: "மன்னிக்கவும், பதிலளிப்பதில் சிக்கல் ஏற்பட்டது.", sources: finalSources, searchTerms: finalSearchTerms };
         }
     }
