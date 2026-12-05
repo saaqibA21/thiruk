@@ -263,13 +263,7 @@ const App = () => {
    const initRef = useRef(false);
    const lastTranslatedRef = useRef('');
 
-   const getInitialKey = () => {
-      try {
-         const envKey = import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY;
-         if (envKey && envKey.trim().length > 10) return envKey.trim();
-      } catch (e) { }
-      return '';
-   };
+   const getInitialKey = () => '';
 
    const [apiKey, setApiKey] = useState(getInitialKey());
    const [showSettings, setShowSettings] = useState(false);

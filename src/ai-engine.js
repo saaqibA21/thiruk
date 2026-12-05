@@ -631,69 +631,34 @@ export function buildDeterministicEnhancedSpeech(originalText, kurals) {
 export class KuralAI {
     constructor(dataset) {
         this.dataset = dataset;
-        this.geminiKey = null;
         this.aiHistory = [];
     }
 
-    async init(apiKey) {
-        const cleanKey = apiKey?.trim();
-        if (cleanKey) {
-            this.geminiKey = cleanKey;
-        }
-        if (!this.geminiKey && typeof import.meta !== 'undefined' && import.meta.env) {
-            this.geminiKey = import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY;
-        }
+    async init() {
+        // Server-side proxy (/api/gemini) handles authentication securely
     }
 
     async callGemini(prompt, systemInstruction = '', options = {}) {
-        const key = this.geminiKey || (typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY) : null);
-        if (!key) return null;
-
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-            const parts = [];
-            if (prompt) {
-                parts.push({ text: prompt });
-            }
-            if (options.imageBase64) {
-                const match = options.imageBase64.match(/^data:([^;]+);base64,(.+)$/);
-                if (match) {
-                    parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
-                } else {
-                    parts.push({ inlineData: { mimeType: 'image/jpeg', data: options.imageBase64 } });
-                }
-            }
-
-            const payload = {
-                contents: [{ role: 'user', parts }],
-                generationConfig: {
-                    temperature: options.temperature ?? 0.1,
-                    ...(options.maxOutputTokens ? { maxOutputTokens: options.maxOutputTokens } : {})
-                }
-            };
-            if (systemInstruction) {
-                payload.systemInstruction = { parts: [{ text: systemInstruction }] };
-            }
-
-            const res = await fetch(url, {
+            const res = await fetch('/api/gemini', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({
+                    prompt,
+                    systemInstruction,
+                    imageBase64: options.imageBase64 || null,
+                    temperature: options.temperature ?? 0.1,
+                    maxOutputTokens: options.maxOutputTokens
+                })
             });
 
             if (!res.ok) {
-                console.warn('Gemini API call failed with status:', res.status);
+                console.warn('Gemini proxy call failed with status:', res.status);
                 return null;
             }
 
             const data = await res.json();
-            const text = data.candidates?.[0]?.content?.parts
-                ?.map(p => p.text || '')
-                .join('')
-                .trim();
-            if (text) {
-                return text;
-            }
+            return data.text?.trim() || null;
         } catch (e) {
             console.error('Gemini API Error:', e);
         }
@@ -897,8 +862,8 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
             };
         }
         
-        // Step 1: If image only, perform quick OCR via Gemini to get text for grounding
-        if (imageBase64 && queryForSearch.length < 5 && this.geminiKey) {
+        // Step 1: If image only, perform quick OCR via Gemini proxy to get text for grounding
+        if (imageBase64 && queryForSearch.length < 5) {
             try {
                 const ocrText = await this.callGemini(
                     "Transcribe ONLY the Tamil text from this image. No other text.",
@@ -1164,11 +1129,7 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
             return { answer: "மன்னிக்கவும், இது குறித்த குறள்கள் கிடைக்கவில்லை.", sources: [], searchTerms: [] };
         };
 
-        const activeGeminiKey = this.geminiKey || (typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY) : null);
-        const isValidKey = !!(activeGeminiKey && activeGeminiKey.trim().length > 10);
-        if (!isValidKey) {
-            return buildSearchFallback();
-        }
+        // LLM Generative reasoning via server-side /api/gemini proxy
 
         try {
             const contextSources = imageBase64 ? finalSources.slice(0, 1) : finalSources.slice(0, 10);
