@@ -632,6 +632,7 @@ export class KuralAI {
     constructor(dataset) {
         this.dataset = dataset;
         this.aiHistory = [];
+        this.lastGeminiError = null;
     }
 
     async init() {
@@ -639,6 +640,7 @@ export class KuralAI {
     }
 
     async callGemini(prompt, systemInstruction = '', options = {}) {
+        this.lastGeminiError = null;
         try {
             const res = await fetch('/api/gemini', {
                 method: 'POST',
@@ -653,6 +655,7 @@ export class KuralAI {
             });
 
             if (!res.ok) {
+                this.lastGeminiError = `HTTP ${res.status}`;
                 console.warn('Gemini proxy call failed with status:', res.status);
                 return null;
             }
@@ -660,6 +663,7 @@ export class KuralAI {
             const data = await res.json();
             return data.text?.trim() || null;
         } catch (e) {
+            this.lastGeminiError = e?.message || 'Network error';
             console.error('Gemini API Error:', e);
         }
         return null;
@@ -1124,6 +1128,13 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
                     sources: finalSources,
                     searchTerms: finalSearchTerms,
                     targetWord: finalTargetWord
+                };
+            }
+            if (this.lastGeminiError) {
+                return {
+                    answer: `மன்னிக்கவும், AI சேவையுடன் இணைப்பதில் சிக்கல் ஏற்பட்டது (${this.lastGeminiError}). Netlify-இல் 'GEMINI_API_KEY' அமைத்து மீண்டும் Deploy செய்யவும்.`,
+                    sources: [],
+                    searchTerms: []
                 };
             }
             return { answer: "மன்னிக்கவும், இது குறித்த குறள்கள் கிடைக்கவில்லை.", sources: [], searchTerms: [] };
