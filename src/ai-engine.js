@@ -642,7 +642,8 @@ export class KuralAI {
     async callGemini(prompt, systemInstruction = '', options = {}) {
         this.lastGeminiError = null;
         try {
-            const res = await fetch('/api/gemini', {
+            const endpoint = '/.netlify/functions/gemini';
+            const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

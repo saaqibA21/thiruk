@@ -19,7 +19,8 @@ export async function handler(event) {
     };
   }
 
-  const apiKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY)?.trim();
+  const rawKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '';
+  const apiKey = rawKey.trim().replace(/^['"]|['"]$/g, '').trim();
   if (!apiKey) {
     return {
       statusCode: 500,
@@ -73,10 +74,19 @@ export async function handler(event) {
     });
 
     if (!upstream.ok) {
+      let detail = `Gemini upstream returned status ${upstream.status}`;
+      try {
+        const errJson = await upstream.json();
+        if (errJson?.error?.message) {
+          detail = errJson.error.message;
+        }
+      } catch {
+        // ignore JSON parse errors
+      }
       return {
         statusCode: upstream.status,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ error: `Gemini upstream returned status ${upstream.status}` })
+        body: JSON.stringify({ error: detail })
       };
     }
 

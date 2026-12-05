@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { handler as geminiHandler } from './netlify/functions/gemini.js'
 
 function attachGeminiProxy(middlewares, apiKey) {
-  middlewares.use('/api/gemini', (req, res) => {
+  const handleProxy = (req, res) => {
     if (apiKey && !process.env.GEMINI_API_KEY) {
       process.env.GEMINI_API_KEY = apiKey;
     }
@@ -24,7 +24,9 @@ function attachGeminiProxy(middlewares, apiKey) {
         res.end(JSON.stringify({ error: 'Local Gemini proxy error' }));
       }
     });
-  });
+  };
+  middlewares.use('/api/gemini', handleProxy);
+  middlewares.use('/.netlify/functions/gemini', handleProxy);
 }
 
 // https://vitejs.dev/config/
