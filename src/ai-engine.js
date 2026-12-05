@@ -524,19 +524,48 @@ function sanitizeResponse(rawAnswer) {
     return rawAnswer;
 }
 
-export function isSpeechRequest(query) {
-    if (!query) return false;
+export function detectCreativeMode(query) {
+    if (!query || typeof query !== 'string') return null;
     const q = query.toLowerCase();
+
+    // 1. Kavithai (Poetry)
+    const kavithaiMatch = [
+        'கவிதை', 'மரபுக்கவிதை', 'புதுக்கவிதை', 'ஹைக்கூ'
+    ].some(kw => q.includes(kw))
+        || /(?:^|[\s,'"])கவி(?:$|[\s,.'"?])/i.test(q)
+        || /\b(?:kavithai|kavidhai|kavitha|poem|poetry)\b/i.test(q);
+    if (kavithaiMatch) return 'kavithai';
+
+    // 2. Katturai (Essay)
+    const katturaiMatch = [
+        'கட்டுரை'
+    ].some(kw => q.includes(kw)) || /\b(?:katturai|essay|article)\b/i.test(q);
+    if (katturaiMatch) return 'katturai';
+
+    // 3. Stage Speech (explicit stage speech / talk / enhance speech)
     const speechKeywords = [
-        'பேச்சு', 'மேடைப் பேச்சு', 'மேடை பேச்சு', 'மேடைப்பேச்சு', 'உரை', 'மேடை உரை', 'பேச்சுப் போட்டி', 'பேச்சுப்போட்டி', 
-        'சொற்பொழிவு', 'சொற்ப்பொழிவு', 'உரையாற்ற', 'பேச வேண்டும்', 'உரை தயார்', 'பேச்சு தயார்', 'பேசுங்கள்', 'பேசுக', 'உரையாற்றுக',
-        'ஸ்பீச்', 'ஸ்பிச்', 'ஸ்பீச்ச்', 'ஸ்பீச்ச', 'எ ஸ்பீச்', 'ஒரு ஸ்பீச்',
+        'மேடைப் பேச்சு', 'மேடை பேச்சு', 'மேடைப்பேச்சு', 'மேடை உரை', 'பேச்சுப் போட்டி', 'பேச்சுப்போட்டி',
+        'சொற்பொழிவு', 'சொற்ப்பொழிவு', 'உரையாற்ற', 'பேச வேண்டும்', 'பேச்சு தயார்', 'பேசுங்கள்', 'பேசுக', 'உரையாற்றுக',
+        'பேச்சு', 'ஸ்பீச்', 'ஸ்பிச்', 'ஸ்பீச்ச்', 'ஸ்பீச்ச', 'எ ஸ்பீச்', 'ஒரு ஸ்பீச்',
         'speech', 'oratory', 'stage speech', 'speech on', 'talk on', 'elocution', 'speech about', 'speech for', 'write a speech',
         'give me a speech', 'give a speech', 'give me speech', 'prepare a speech', 'speech guidance',
-        'குறள் சேர்த்து', 'குறள்களை இணைத்து', 'குறள் சேர்க்க', 'add kural', 'insert kural', 'enhance speech',
-        'பொருத்தமான குறள்'
+        'குறள் சேர்த்து', 'குறள்களை இணைத்து', 'குறள் சேர்க்க', 'add kural', 'insert kural', 'enhance speech'
     ];
-    return speechKeywords.some(kw => q.includes(kw)) || q.includes('ஸ்பீச்') || q.includes('speech');
+    if (speechKeywords.some(kw => q.includes(kw))) return 'speech';
+
+    // 4. Urai (Literary Discourse / Prose Commentary)
+    const uraiMatch = [
+        'இலக்கிய உரை', 'விளக்க உரை', 'பொழிப்புரை', 'பொருளுரை', 'கருத்துரை', 'சிறப்புரை', 'உரை தயார்'
+    ].some(kw => q.includes(kw))
+        || /(?:^|[\s,'"])உரை(?:கள்|யும்|யை|பற்றி|தயார்|எழுது|தாருங்கள்|வேண்டும்)?(?:$|[\s,.'"?])/i.test(q)
+        || /\b(?:urai|discourse)\b/i.test(q);
+    if (uraiMatch) return 'urai';
+
+    return null;
+}
+
+export function isSpeechRequest(query) {
+    return detectCreativeMode(query) !== null;
 }
 
 export function isEnhanceSpeechRequest(query) {
@@ -549,20 +578,39 @@ export function isEnhanceSpeechRequest(query) {
     return enhanceKeywords.some(kw => q.includes(kw)) || (query.length > 120 && (q.includes('குறள்') || q.includes('kural')));
 }
 
+export function detectCreativeContentType(text) {
+    if (!text || typeof text !== 'string') return null;
+    if (text.includes('செந்தமிழ் கவிதை:') || text.includes('திருக்குறள் கவிதை:')) return 'kavithai';
+    if (text.includes('செந்தமிழ் கட்டுரை:') || text.includes('திருக்குறள் கட்டுரை:')) return 'katturai';
+    if (text.includes('இலக்கிய உரை:') || text.includes('திருக்குறள் உரை:')) return 'urai';
+    if (
+        text.includes('செந்தமிழ் மேடைப் பேச்சு') ||
+        text.includes('மேடைப் பேச்சு') ||
+        text.includes('மேடை பேச்சு') ||
+        text.includes('மேடைப்பேச்சு') ||
+        text.includes('திருக்குறள் மேற்கோள்களுடன் கூடிய உரை') ||
+        text.includes('அவையடக்கம் & தொடக்க வணக்கம்') ||
+        text.includes('நிறைவுரை: நன்றி, வணக்கம்') ||
+        text.includes('எழுச்சியூட்டும் நிறைவுரை')
+    ) {
+        return 'speech';
+    }
+    return null;
+}
+
 export function isSpeechContent(text) {
-    if (!text || typeof text !== 'string') return false;
-    return text.includes('செந்தமிழ் மேடைப் பேச்சு') || 
-           text.includes('மேடைப் பேச்சு') || 
-           text.includes('மேடை பேச்சு') || 
-           text.includes('மேடைப்பேச்சு') ||
-           text.includes('திருக்குறள் மேற்கோள்களுடன் கூடிய உரை') ||
-           text.includes('அவையடக்கம் & தொடக்க வணக்கம்') ||
-           text.includes('நிறைவுரை: நன்றி, வணக்கம்') ||
-           text.includes('எழுச்சியூட்டும் நிறைவுரை');
+    return detectCreativeContentType(text) !== null;
+}
+
+function cleanCreativeTopic(topic) {
+    return (topic || '')
+        .replace(/(?:திருக்குறள்|thirukkural|பற்றி|பற்றிய|குறித்து|அடிப்படையில்|ஒரு|மேடை|மேடைப்|பேச்சு|இலக்கிய|விளக்க|உரை|கவிதை|மரபுக்கவிதை|புதுக்கவிதை|கட்டுரை|தயார்|செய்து|எழுதுக|எழுது|தாருங்கள்|வேண்டும்|speech|urai|kavithai|kavidhai|poem|katturai|essay|article|on|about)+/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || 'வாழ்வியல் நெறிகள்';
 }
 
 export function buildDeterministicTamilSpeech(topic, kurals) {
-    const title = topic.replace(/(?:பற்றி|பற்றிய|ஒரு|மேடை|மேடைப்|பேச்சு|உரை|தயார்|செய்து|தாருங்கள்|வேண்டும்|speech|on)+/gi, '').trim() || 'வாழ்வியல் நெறிகள்';
+    const title = cleanCreativeTopic(topic);
     
     let speech = `**செந்தமிழ் மேடைப் பேச்சு: ${title}**\n\n` +
                  `**அவையடக்கம் & தொடக்க வணக்கம்:**\n` +
@@ -579,7 +627,7 @@ export function buildDeterministicTamilSpeech(topic, kurals) {
                   `> *"**${k.Line1}**\n` +
                   `> **${k.Line2}**"*\n\n` +
                   `**விளக்கம்:** ${k.mv || k.sp || k.mk}\n\n` +
-                  `இக்குறள் சுட்டிக்காட்டுவது போல, நாம் வெறும் வார்த்தைகளால் வாழாமல், வள்ளுவர் காட்டிய நெறிமுறைகளை நமது அன்றாட வாழ்வில் நடைமுறைப்படுத்த வேண்டும்.\n\n`;
+                  `இக்குறள் சுட்டிக்காட்டுவது போல, நாம் வெறும் வார்த்தைகளால் வாழாமல், வள்ளுவர் காட்டிய நெறிமுறைகளை நமது அன்றட வாழ்வில் நடைமுறைப்படுத்த வேண்டும்.\n\n`;
     });
 
     speech += `**நடைமுறை வாழ்வியல் & சிந்தனை எழுச்சி:**\n` +
@@ -590,6 +638,76 @@ export function buildDeterministicTamilSpeech(topic, kurals) {
               `**நன்றி! வணக்கம்! வாழ்க தமிழ்! வெல்க பாரதம்!**`;
 
     return speech;
+}
+
+export function buildDeterministicTamilUrai(topic, kurals) {
+    const title = cleanCreativeTopic(topic);
+    let urai = `**இலக்கிய உரை: ${title}**\n\n` +
+               `**மையக் கருப்பொருள் அறிமுகம்:**\n` +
+               `தமிழ் இலக்கிய வானில் கலங்கரை விளக்கமாய்த் திகழும் திருக்குறளில், **"${title}"** குறித்த வாழ்வியல் நுட்பங்கள் மிக ஆழமாகவும் தெளிவாகவும் எடுத்துரைக்கப்பட்டுள்ளன.\n\n`;
+
+    kurals.slice(0, 3).forEach((k, idx) => {
+        urai += `**குறள் உரை ஆய்வு ${idx + 1} (குறள் ${k.Number}):**\n` +
+                `> *"**${k.Line1}**\n` +
+                `> **${k.Line2}**"*\n\n` +
+                (k.mv ? `• **பொழிப்புரை (மு.வ வழி):** ${k.mv}\n` : '') +
+                (k.sp ? `• **தெளிவுரை (பாப்பையா வழி):** ${k.sp}\n` : '') +
+                (k.mk ? `• **கருத்துரை (கலைஞர் வழி):** ${k.mk}\n` : '') +
+                (k.contextMeaning ? `• **சூழல் நுட்பம்:** ${k.contextMeaning}\n` : '') +
+                `\n`;
+    });
+
+    urai += `**தொகுப்புரை:**\n` +
+            `மேற்கண்ட குறட்பாக்கள் காட்டும் அறநெறியை வாழ்வில் கடைப்பிடிப்பதே உண்மையான மேன்மையாகும்.`;
+    return urai;
+}
+
+export function buildDeterministicTamilKavithai(topic, kurals) {
+    const title = cleanCreativeTopic(topic);
+    const first = kurals[0];
+    const second = kurals[1] || kurals[0];
+    let poem = `**செந்தமிழ் கவிதை: ${title}**\n\n` +
+               `காலம் கடந்து நிற்கும் வள்ளுவன் வாக்கு\n` +
+               `கருத்தில் ஒளியேற்றும் தமிழின் போக்கு!\n` +
+               `${title} என்றே தேடும் நெஞ்சில்\n` +
+               `திருவள்ளுவன் தந்த மெய்ஞானத் தேன்துளி!\n\n`;
+
+    if (first) {
+        poem += `> *"**${first.Line1}**\n` +
+                `> **${first.Line2}**"* (குறள் ${first.Number})\n\n` +
+                `${first.mv || first.sp || ''}\n\n`;
+    }
+    if (second && second.Number !== first?.Number) {
+        poem += `அறத்தின் வழியில் நடைபயில\n` +
+                `அறிவின் சுடரை ஏற்றிடுவோம் — வள்ளுவர் மொழிந்தபடி:\n\n` +
+                `> *"**${second.Line1}**\n` +
+                `> **${second.Line2}**"* (குறள் ${second.Number})\n\n`;
+    }
+
+    poem += `குறள் நெறி காப்போம், குவலயம் போற்ற\n` +
+            `நலமிகு வாழ்வை நாளும் வளர்ப்போம்!`;
+    return poem;
+}
+
+export function buildDeterministicTamilKatturai(topic, kurals) {
+    const title = cleanCreativeTopic(topic);
+    let essay = `**செந்தமிழ் கட்டுரை: ${title}**\n\n` +
+                `**முன்னுரை:**\n` +
+                `மனித சமுதாயத்தின் அறநெறி வழிகாட்டியாகத் திகழும் உலகப் பொதுமறை திருக்குறள். எக்காலத்திற்கும் பொருந்தும் வாழ்வியல் உண்மைகளை ஈரடி வெண்பாவில் தந்த தெய்வப்புலவர் திருவள்ளுவர், **"${title}"** குறித்து அருளிய கருத்துகள் இன்றைய உலகிற்குப் பெரிதும் வழிகாட்டுகின்றன.\n\n` +
+                `**பொருளுரை — திருக்குறள் சான்றுகள்:**\n\n`;
+
+    kurals.slice(0, 3).forEach((k, idx) => {
+        essay += `**${idx + 1}. குறள் ${k.Number} உணர்த்தும் நெறி:**\n` +
+                 `> *"**${k.Line1}**\n` +
+                 `> **${k.Line2}**"*\n\n` +
+                 `${k.mv || k.sp || k.mk}\n\n`;
+    });
+
+    essay += `**இன்றைய வாழ்வியல் பொருத்தம்:**\n` +
+             `வேகமாக மாறிவரும் இன்றைய சூழலிலும், வள்ளுவர் காட்டிய இத்தகு நெறிமுறைகள் தனிமனித ஒழுக்கத்தையும் சமுதாய நல்லிணக்கத்தையும் கட்டமைக்கப் பேருதவி புரிகின்றன.\n\n` +
+             `**முடிவுரை:**\n` +
+             `திருக்குறள் கூறும் ${title} சார்ந்த விழுமியங்களை வெறும் ஏட்டளவில் நிறுத்தாமல், நம் அன்றாட வாழ்க்கையில் கடைப்பிடித்து உயர்வடைவோமாக.`;
+    return essay;
 }
 
 export function buildDeterministicEnhancedSpeech(originalText, kurals) {
@@ -671,77 +789,161 @@ export class KuralAI {
     }
 
     async handleSpeechRequest(question, queryForSearch) {
-        const isEnhance = isEnhanceSpeechRequest(question) || isEnhanceSpeechRequest(queryForSearch);
+        return this.handleCreativeRequest(question, queryForSearch, 'speech');
+    }
+
+    async handleCreativeRequest(question, queryForSearch, mode = 'speech') {
+        const isEnhance = mode === 'speech' && (isEnhanceSpeechRequest(question) || isEnhanceSpeechRequest(queryForSearch));
         
         // Extract meaningful search terms for Kural matching
-        let cleanForSearch = queryForSearch
-            .replace(/(?:give\s*me\s*a\s*speech|give\s*me\s*speech|give\s*me|write\s*a\s*speech|write\s*speech|speech\s*on|speech\s*about|speech\s*for|speech\s*guidance|talk\s*on|talk\s*about|stage\s*speech|oratory|elocution|speech|மேடைப்\s*பேச்சு|மேடை\s*பேச்சு|மேடைப்பேச்சு|பேச்சுப்\s*போட்டி|பேச்சுப்போட்டி|பேச்சு|உரை|தயார்\s*செய்து\s*தாருங்கள்|தயார்\s*செய்க|தயார்\s*பண்ணு|வேண்டும்|பற்றி|பற்றிய|ஒரு|எ|ஸ்பீச்|ஸ்பிச்|குறள்\s*சேர்த்து|குறள்களை\s*இணைத்து|add\s*kural|insert\s*kural|enhance\s*speech)+/gi, ' ')
-            .trim();
+        let cleanForSearch = cleanCreativeTopic(queryForSearch
+            .replace(/(?:give\s*me\s*a\s*speech|give\s*me\s*speech|give\s*me|write\s*a\s*speech|write\s*speech|write\s*an?\s*essay|write\s*a\s*poem|speech\s*on|speech\s*about|speech\s*for|speech\s*guidance|talk\s*on|talk\s*about|stage\s*speech|oratory|elocution|பேச்சுப்\s*போட்டி|பேச்சுப்போட்டி|தயார்\s*செய்து|தயார்\s*பண்ணு|ஸ்பீச்|ஸ்பிச்|குறள்\s*சேர்த்து|குறள்களை\s*இணைத்து|add\s*kural|insert\s*kural|enhance\s*speech)+/gi, ' '));
 
         const lowerClean = cleanForSearch.toLowerCase();
         if (TRANSLITERATION_MAP[lowerClean]) {
             cleanForSearch = TRANSLITERATION_MAP[lowerClean];
         }
 
-        const searchRes = await this.search(cleanForSearch || queryForSearch);
-        const matchingKurals = (searchRes.results && searchRes.results.length > 0)
-            ? searchRes.results.slice(0, 4)
-            : this.dataset.slice(0, 3);
+        // Ground strictly in our dataset: explicit Kural #, Athigaram, or keyword search
+        let matchingKurals = [];
+        let searchTerms = [];
+        let targetWord = cleanForSearch;
+
+        const kuralNumMatch = question.match(/(?:குறள்|kural|thirukkural)\s*(?:எண்|no|number|#)?\s*[:\-\s]*(\b\d{1,4}\b)/i)
+            || question.match(/(\b\d{1,4}\b)\s*(?:வது|ஆம்|th|st|nd|rd)?\s*(?:குறள்|kural)/i);
+
+        if (kuralNumMatch) {
+            const kn = parseInt(kuralNumMatch[1], 10);
+            const exactKural = this.dataset.find(k => k.Number === kn);
+            if (exactKural) {
+                matchingKurals = [exactKural];
+                searchTerms = [kn.toString()];
+            }
+        }
+
+        if (matchingKurals.length === 0) {
+            const searchRes = await this.search(cleanForSearch || queryForSearch);
+            matchingKurals = (searchRes.results && searchRes.results.length > 0)
+                ? searchRes.results.slice(0, 4)
+                : this.dataset.slice(0, 3);
+            searchTerms = searchRes.searchTerms || [];
+            targetWord = searchRes.targetWord || cleanForSearch;
+        }
 
         const enrichedKurals = matchingKurals.map(k => {
-            const ctx = getContextualWordMeaning(k, searchRes.targetWord || cleanForSearch);
+            const ctx = getContextualWordMeaning(k, targetWord);
             return ctx ? { ...k, contextMeaning: ctx.meaning, contextTargetWord: ctx.word } : k;
         });
 
-        const kuralContext = enrichedKurals.map(k => 
-            `குறள் எண் ${k.Number}:
+        const kuralContext = enrichedKurals.map(k => {
+            const chNum = Math.ceil(k.Number / 10);
+            const chInfo = ALL_ATHIGARAMS.find(a => a.n === chNum);
+            const metaLine = chInfo ? `பால்: ${chInfo.paal} | இயல்: ${chInfo.iyal} | அதிகாரம் ${chNum}: ${chInfo.name}` : `அதிகாரம் ${chNum}`;
+            return `குறள் எண் ${k.Number} (${metaLine}):
 "${k.Line1}
 ${k.Line2}"
 மு.வ உரை: ${k.mv || ''}
-பாப்பையா உரை: ${k.sp || ''}`
-        ).join('\n\n');
+பாப்பையா உரை: ${k.sp || ''}
+கலைஞர் உரை: ${k.mk || ''}`;
+        }).join('\n\n');
 
-        const systemInstruction = `You are a world-renowned, legendary Tamil Orator (செந்தமிழ் மேடைப் பேச்சாளர்) and Master Thirukkural Scholar.
-
-YOUR SACRED DUTY:
-${isEnhance 
-  ? 'Enhance the user\'s speech draft by weaving the provided authentic Thirukkurals seamlessly into their flow with classical rhetorical flair, elevating its impact and vibe.'
-  : 'Compose an inspiring, detailed, structured, and magnificent classical Tamil stage speech (மேடைப் பேச்சு) on the requested topic with the provided Thirukkurals woven in naturally.'}
-
-CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
-1. 100% PURE TAMIL ONLY: The output MUST be entirely in eloquent, classical Tamil (செந்தமிழ் மேடைத் தமிழ்). Absolutely NO ENGLISH words, headings, notes, or translations anywhere in the output!
-2. ZERO FABRICATION: You MUST NEVER invent fake couplets, fake Kural numbers, distorted quotes, or false historical stories.
-3. USE ONLY PROVIDED KURALS: Quote ONLY the exact Thirukkurals provided in the context. Do not invent other verses.
-4. KURAL WEAVING: You must use the provided authenticated Thirukkurals in between paragraphs using classical transition phrases (e.g., 'இதனைத் தான்... என்று தெய்வப்புலவர் வள்ளுவர் அழகுற வகுத்துரைக்கிறார்...').
-5. ELOQUENT STRUCTURE:
+        const MODE_CONFIG = {
+            speech: {
+                role: 'legendary Tamil Orator (செந்தமிழ் மேடைப் பேச்சாளர்) and Master Thirukkural Scholar',
+                task: isEnhance
+                    ? 'Enhance the user\'s speech draft by weaving the provided authentic Thirukkurals seamlessly into their flow with classical rhetorical flair.'
+                    : 'Compose an inspiring, structured, classical Tamil stage speech (மேடைப் பேச்சு) on the requested topic with the provided Thirukkurals woven in naturally.',
+                structure: `   - தலைப்பு: **செந்தமிழ் மேடைப் பேச்சு: [தலைப்பு]**
    - அவையடக்கம் & கம்பீரமான தொடக்க வணக்கம்
    - பொருட்பெட்டக முன்னுரை (அடுக்குமொழி, எதுகை மோனைத் தமிழ்)
    - மையக்கருத்து & குறள் மணிமாலை (குறள்களை மேற்கோள் காட்டி உண்மை வாழ்வியல் விளக்கம்)
    - நடைமுறை வாழ்வியல் பயன்பாடு & சிந்தனை எழுச்சி
-   - எழுச்சியூட்டும் நிறைவுரை (நன்றி, வணக்கம், வாழ்க தமிழ்)`;
+   - எழுச்சியூட்டும் நிறைவுரை (நன்றி, வணக்கம், வாழ்க தமிழ்)`,
+                promptLine: 'வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களை மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் ஒரு கம்பீரமான மேடைப் பேச்சைத் தயார் செய்து தாருங்கள்.'
+            },
+            urai: {
+                role: 'classical Tamil Commentator & Literary Scholar (செந்தமிழ் இலக்கிய உரையாசிரியர்)',
+                task: 'Write a deeply insightful, authentic classical Tamil prose discourse / commentary (இலக்கிய உரை / பொழிப்புரை) grounded strictly in the provided Thirukkurals and scholar commentaries (Mu. Va, Pappaiah, Kalaignar).',
+                structure: `   - தலைப்பு: **இலக்கிய உரை: [தலைப்பு]**
+   - மையக் கருப்பொருள் அறிமுகம்
+   - ஒவ்வொரு வழங்கப்பட்ட குறளுக்கும்: குறள் எண் + குறள் மேற்கோள் (> "..."), பதவுரை / பொழிப்புரை, சொல் நுட்பம் & இலக்கிய நயம்
+   - வாழ்வியல் தொகுப்புரை`,
+                promptLine: 'கீழே வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களையும் அவற்றின் உரைத் தரவுகளையும் மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் ஆழமான இலக்கிய உரையை (Urai) எழுதுங்கள்.'
+            },
+            kavithai: {
+                role: 'celebrated Classical & Modern Tamil Poet (செந்தமிழ்ப் புலவர் / கவிஞர்)',
+                task: 'Compose an evocative, rhythmic Tamil poem (கவிதை) with rich எதுகை (alliteration) and மோனை (rhyme), woven directly around the exact theme and exact verses of the provided Thirukkurals.',
+                structure: `   - தலைப்பு: **செந்தமிழ் கவிதை: [தலைப்பு]**
+   - சந்தமும் உணர்வும் நிறைந்த தமிழ் கவிதைப் பத்திகள் (4-6 சரணங்கள்)
+   - கவிதையின் இடையே வழங்கப்பட்ட உண்மைத் திருக்குறள் அடிகளை (> "...") மற்றும் குறள் எண்ணை இயல்பாக மேற்கோள் காட்டுக
+   - சிந்தனையைத் தூண்டும் நிறைவுக் கவிவரி`,
+                promptLine: 'கீழே வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களையும் அவற்றின் பொருளையும் மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் எதுகை மோனையுடன் கூடிய அழகிய கவிதை (Kavithai) எழுதுங்கள்.'
+            },
+            katturai: {
+                role: 'eminent Tamil Essayist and Thirukkural Researcher (செந்தமிழ் கட்டுரையாளர்)',
+                task: 'Write a well-structured, scholarly Tamil essay (கட்டுரை) grounded strictly in the provided Thirukkurals and commentaries.',
+                structure: `   - தலைப்பு: **செந்தமிழ் கட்டுரை: [தலைப்பு]**
+   - **முன்னுரை**
+   - **பொருளுரை / மையக்கருத்துகள்** (தெளிவான உபதலைப்புகளுடன், வழங்கப்பட்ட குறள்களைச் சான்றாக மேற்கோள் காட்டி விளக்கம்)
+   - **இன்றைய வாழ்வியல் பொருத்தம்**
+   - **முடிவுரை**`,
+                promptLine: 'கீழே வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களையும் அவற்றின் உரைத் தரவுகளையும் மட்டுமே சான்றாகக் கொண்டு, 100% தூய செந்தமிழில் முறையான கட்டுரை (Katturai) எழுதுங்கள்.'
+            }
+        };
 
-        const userPrompt = `கீழே கொடுக்கப்பட்டுள்ள தலைப்பு/உரைக்கு ஏற்ப, வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களை இடைஇடையே பொருத்தி, 100% தூய செந்தமிழில் ஒரு கம்பீரமான மேடைப் பேச்சைத் தயார் செய்து தாருங்கள். எந்தவொரு போலித் தகவலோ அல்லது ஆங்கிலச் சொல்லோ இருக்கக் கூடாது.\n\nபொருத்தமான உண்மைத் திருக்குறள்கள்:\n${kuralContext}\n\nபயனர் கோரிக்கை / உரை:\n${question}`;
+        const cfg = MODE_CONFIG[mode] || MODE_CONFIG.speech;
+
+        const systemInstruction = `You are a ${cfg.role}.
+
+YOUR SACRED DUTY:
+${cfg.task}
+
+CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
+1. 100% PURE TAMIL ONLY: The output MUST be entirely in eloquent, classical Tamil. Absolutely NO ENGLISH words, headings, notes, or translations anywhere in the output!
+2. ZERO FABRICATION: You MUST NEVER invent fake couplets, fake Kural numbers, distorted quotes, or false historical claims.
+3. USE ONLY PROVIDED KURALS: Quote ONLY the exact Thirukkurals and scholar commentaries provided in the context below. Do NOT cite or invent any other Kural numbers or lines outside the provided context.
+4. REQUIRED STRUCTURE:
+${cfg.structure}`;
+
+        const userPrompt = `${cfg.promptLine} எந்தவொரு போலித் தகவலோ அல்லது ஆங்கிலச் சொல்லோ இருக்கக் கூடாது.
+
+வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள் தரவுகள் (Use ONLY these Kurals):
+${kuralContext}
+
+பயனர் கோரிக்கை:
+${question}`;
 
         // 1. Try Gemini
-        const geminiOutput = await this.callGemini(userPrompt, systemInstruction, { temperature: 0.1 });
-        if (geminiOutput && geminiOutput.length > 100) {
+        const geminiOutput = await this.callGemini(userPrompt, systemInstruction, { temperature: 0.2 });
+        if (geminiOutput && geminiOutput.length > 60) {
             return {
                 answer: geminiOutput.trim(),
                 sources: enrichedKurals,
-                searchTerms: searchRes.searchTerms,
+                searchTerms,
+                creativeType: mode,
                 isSpeech: true
             };
         }
 
-        // 2. High-Quality Deterministic Oratorical Synthesizer (Offline Fallback - 100% Guaranteed Authentic)
-        const fallbackSpeech = isEnhance
-            ? buildDeterministicEnhancedSpeech(question, enrichedKurals)
-            : buildDeterministicTamilSpeech(cleanForSearch || question, enrichedKurals);
+        // 2. Deterministic Offline Fallback (100% Authentic Dataset Grounded)
+        let fallbackOutput;
+        if (mode === 'urai') {
+            fallbackOutput = buildDeterministicTamilUrai(cleanForSearch || question, enrichedKurals);
+        } else if (mode === 'kavithai') {
+            fallbackOutput = buildDeterministicTamilKavithai(cleanForSearch || question, enrichedKurals);
+        } else if (mode === 'katturai') {
+            fallbackOutput = buildDeterministicTamilKatturai(cleanForSearch || question, enrichedKurals);
+        } else {
+            fallbackOutput = isEnhance
+                ? buildDeterministicEnhancedSpeech(question, enrichedKurals)
+                : buildDeterministicTamilSpeech(cleanForSearch || question, enrichedKurals);
+        }
 
         return {
-            answer: fallbackSpeech,
+            answer: fallbackOutput,
             sources: enrichedKurals,
-            searchTerms: searchRes.searchTerms,
+            searchTerms,
+            creativeType: mode,
             isSpeech: true
         };
     }
@@ -881,10 +1083,11 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
             } catch (e) { console.error("OCR Error:", e); }
         }
 
-        // Step 1.5: Tamil Speech Generation & Enhancement Handler (100% Pure Tamil, Kural-Integrated Oratory)
-        if (isSpeechRequest(question) || isSpeechRequest(queryForSearch)) {
-            const speechRes = await this.handleSpeechRequest(question, queryForSearch);
-            return { ...speechRes, isSpeech: true };
+        // Step 1.5: Creative Tamil Generation (Speech / Urai / Kavithai / Katturai - Strictly Kural-Grounded)
+        const creativeMode = detectCreativeMode(question) || detectCreativeMode(queryForSearch);
+        if (creativeMode) {
+            const creativeRes = await this.handleCreativeRequest(question, queryForSearch, creativeMode);
+            return { ...creativeRes, creativeType: creativeMode, isSpeech: true };
         }
 
         // Step 2: Polysemy / Same Word Different Meanings Query Handler

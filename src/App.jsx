@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import './app.css';
 import { Share2, Search, Send, BookOpen, MessageSquare, Sparkles, User, BrainCircuit, Waves, Cpu, Zap, Info, Feather, Volume2, VolumeX, Play, Square, Headphones, Tag, ArrowLeft, X, Quote, Globe, Award, History as HistoryIcon, Languages, Download, ChevronRight, ChevronLeft, Settings, Image as ImageIcon, Camera, Mic, MicOff, ExternalLink, Menu, Briefcase, Heart, Users, Smile } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { KuralAI, getContextualWordMeaning, isSpeechRequest, isSpeechContent } from './ai-engine';
+import { KuralAI, getContextualWordMeaning, isSpeechRequest, isSpeechContent, detectCreativeContentType } from './ai-engine';
 import {
    MODERN_LIFE_CATEGORIES,
    WHISPER_PROMPTS,
@@ -214,20 +214,52 @@ const App = () => {
       { role: 'ai', content: 'வணக்கம்! நான் உங்கள் திருக்குறள் நிபுணர். திருக்குறளின் ஆழமான வாழ்வியல் நெறிகளைப் பற்றி நீங்கள் என்னிடம் உரையாடலாம்.', sources: [] }
    ]);
 
+   const CREATIVE_META = {
+      speech: {
+         defaultFile: 'திருக்குறள்_மேடைப்பேச்சு',
+         filePrefix: 'மேடைப்பேச்சு',
+         headerTitle: 'மேடைப் பேச்சு',
+         buttonLabel: 'மேடைப் பேச்சைப் பதிவிறக்கு (Download Speech .txt)',
+         titleAttr: 'உருவாக்கப்பட்ட மேடைப் பேச்சைப் பதிவிறக்கு (Download Speech Text)'
+      },
+      urai: {
+         defaultFile: 'திருக்குறள்_உரை',
+         filePrefix: 'இலக்கிய_உரை',
+         headerTitle: 'இலக்கிய உரை',
+         buttonLabel: 'இலக்கிய உரையைப் பதிவிறக்கு (Download Urai .txt)',
+         titleAttr: 'உருவாக்கப்பட்ட உரையைப் பதிவிறக்கு (Download Urai Text)'
+      },
+      kavithai: {
+         defaultFile: 'திருக்குறள்_கவிதை',
+         filePrefix: 'கவிதை',
+         headerTitle: 'திருக்குறள் கவிதை',
+         buttonLabel: 'கவிதையைப் பதிவிறக்கு (Download Kavithai .txt)',
+         titleAttr: 'உருவாக்கப்பட்ட கவிதையைப் பதிவிறக்கு (Download Kavithai Text)'
+      },
+      katturai: {
+         defaultFile: 'திருக்குறள்_கட்டுரை',
+         filePrefix: 'கட்டுரை',
+         headerTitle: 'திருக்குறள் கட்டுரை',
+         buttonLabel: 'கட்டுரையைப் பதிவிறக்கு (Download Katturai .txt)',
+         titleAttr: 'உருவாக்கப்பட்ட கட்டுரையைப் பதிவிறக்கு (Download Katturai Text)'
+      }
+   };
+
    const lastSpeechMsg = useMemo(() => {
-      return [...messages].reverse().find(m => m.role === 'ai' && (m.isSpeech || isSpeechContent(m.content)));
+      return [...messages].reverse().find(m => m.role === 'ai' && (m.creativeType || m.isSpeech || isSpeechContent(m.content)));
    }, [messages]);
 
-   const handleDownloadSpeech = (speechText, defaultName = 'திருக்குறள்_மேடைப்பேச்சு') => {
+   const handleDownloadSpeech = (speechText, creativeType = 'speech') => {
       if (!speechText) return;
+      const meta = CREATIVE_META[creativeType] || CREATIVE_META.speech;
 
-      let title = defaultName;
-      const titleMatch = speechText.match(/மேடைப்?\s*பேச்சு[:\s-]+([^\n*]+)/i);
+      let title = meta.defaultFile;
+      const titleMatch = speechText.match(/(?:மேடைப்?\s*பேச்சு|இலக்கிய\s*உரை|செந்தமிழ்\s*கவிதை|திருக்குறள்\s*கவிதை|செந்தமிழ்\s*கட்டுரை|திருக்குறள்\s*கட்டுரை)[:\s-]+([^\n*]+)/i);
       if (titleMatch && titleMatch[1]) {
-         title = `மேடைப்பேச்சு_${titleMatch[1].trim().replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_')}`;
+         title = `${meta.filePrefix}_${titleMatch[1].trim().replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_')}`;
       }
 
-      const header = `=====================================================\nதிருக்குறள் AI நிபுணர் — மேடைப் பேச்சு\nநாள்: ${new Date().toLocaleDateString('ta-IN')}\n=====================================================\n\n`;
+      const header = `=====================================================\nதிருக்குறள் AI நிபுணர் — ${meta.headerTitle}\nநாள்: ${new Date().toLocaleDateString('ta-IN')}\n=====================================================\n\n`;
 
       const formattedSpeech = speechText
          .replace(/\*\*(.*?)\*\*/g, '$1')
@@ -646,12 +678,14 @@ const App = () => {
 
          const aiAnswer = result.answer || "இதோ உங்களுக்கான குறள்கள்:";
          const aiSources = result.sources || [];
-         const isSpeech = result.isSpeech || isSpeechContent(aiAnswer) || isSpeechRequest(currentText);
+         const detectedType = result.creativeType || detectCreativeContentType(aiAnswer);
+         const isSpeech = result.isSpeech || !!detectedType || isSpeechContent(aiAnswer) || isSpeechRequest(currentText);
          setMessages(prev => [...prev, { 
             role: 'ai', 
             content: aiAnswer, 
             sources: aiSources,
             searchTerms: result.searchTerms || (result.targetWord ? [result.targetWord] : []),
+            creativeType: detectedType || (isSpeech ? 'speech' : null),
             isSpeech: !!isSpeech
          }]);
 
@@ -959,19 +993,23 @@ const App = () => {
                                        {m.content && (
                                           <div className="bubble-text">{parseFormattedContent(m.content, m.sources, m.searchTerms)}</div>
                                        )}
-                                       {m.role === 'ai' && (m.isSpeech || isSpeechContent(m.content)) && (
-                                          <div className="speech-download-banner">
-                                             <button 
-                                                className="speech-download-action-btn"
-                                                onClick={() => handleDownloadSpeech(m.content)}
-                                                title="இப்பேச்சுக் குறிப்பை பதிவிறக்கம் செய் (Download Speech Text)"
-                                                type="button"
-                                             >
-                                                <Download size={16} />
-                                                <span>மேடைப் பேச்சைப் பதிவிறக்கு (Download Speech .txt)</span>
-                                             </button>
-                                          </div>
-                                       )}
+                                       {m.role === 'ai' && (m.creativeType || m.isSpeech || isSpeechContent(m.content)) && (() => {
+                                          const cType = m.creativeType || detectCreativeContentType(m.content) || 'speech';
+                                          const cMeta = CREATIVE_META[cType] || CREATIVE_META.speech;
+                                          return (
+                                             <div className="speech-download-banner">
+                                                <button 
+                                                   className="speech-download-action-btn"
+                                                   onClick={() => handleDownloadSpeech(m.content, cType)}
+                                                   title={cMeta.titleAttr}
+                                                   type="button"
+                                                >
+                                                   <Download size={16} />
+                                                   <span>{cMeta.buttonLabel}</span>
+                                                </button>
+                                             </div>
+                                          );
+                                       })()}
                                        {m.sources && m.sources.length > 0 && (
                                           <div className="kural-source-cards">
                                              {m.sources.slice(0, m.showMore ? m.sources.length : 5).map((s, idx) => (
@@ -1043,16 +1081,20 @@ const App = () => {
                                  <button className="kb-toggle-v2" onClick={() => fileInputRef.current?.click()} title="படத்தைப் பதிவேற்றவும் (Upload Image / Puzzle)">
                                     <Camera size={20} />
                                  </button>
-                                 {lastSpeechMsg && (
-                                    <button 
-                                       className="kb-toggle-v2 speech-dl-input-btn" 
-                                       onClick={() => handleDownloadSpeech(lastSpeechMsg.content)} 
-                                       title="உருவாக்கப்பட்ட மேடைப் பேச்சைப் பதிவிறக்கு (Download Speech Text)"
-                                       type="button"
-                                    >
-                                       <Download size={20} />
-                                    </button>
-                                 )}
+                                 {lastSpeechMsg && (() => {
+                                    const lastType = lastSpeechMsg.creativeType || detectCreativeContentType(lastSpeechMsg.content) || 'speech';
+                                    const lastMeta = CREATIVE_META[lastType] || CREATIVE_META.speech;
+                                    return (
+                                       <button 
+                                          className="kb-toggle-v2 speech-dl-input-btn" 
+                                          onClick={() => handleDownloadSpeech(lastSpeechMsg.content, lastType)} 
+                                          title={lastMeta.titleAttr}
+                                          type="button"
+                                       >
+                                          <Download size={20} />
+                                       </button>
+                                    );
+                                 })()}
                                  <button 
                                     className={`kb-toggle-v2 voice-mic-btn ${isRecording ? 'recording-active' : ''}`} 
                                     onClick={handleToggleVoice}
