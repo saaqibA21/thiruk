@@ -4648,7 +4648,7 @@ body {
   margin-bottom: 4px;
 }
 
-.developer-info span {
+.developer-info span.developer-role-badge {
   font-size: 0.8rem;
   color: #78350f;
   font-weight: 600;
@@ -4656,6 +4656,43 @@ body {
   padding: 2px 8px;
   border-radius: 12px;
   display: inline-block;
+}
+
+.developer-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.developer-linkedin-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 12px;
+  background: rgba(10, 102, 194, 0.1);
+  border: 1px solid rgba(10, 102, 194, 0.25);
+  color: #0a66c2;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.developer-linkedin-link:hover {
+  background: #0a66c2;
+  color: #ffffff;
+  border-color: #0a66c2;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(10, 102, 194, 0.25);
+}
+
+.linkedin-logo-svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 /* Responsive adjustments */
