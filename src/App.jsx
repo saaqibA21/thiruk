@@ -775,7 +775,7 @@ const App = () => {
       if (!content || !content.trim()) return null;
       const rawLines = content.split(/\r?\n/);
 
-      // Group consecutive blockquotes (>) and preserve paragraph/stanza spacing
+      // Group consecutive blockquotes (>) or multi-line quoted Kural couplets and preserve paragraph/stanza spacing
       const blocks = [];
       let quoteBuf = [];
       const flushQuotes = () => {
@@ -785,8 +785,8 @@ const App = () => {
          }
       };
 
-      for (const raw of rawLines) {
-         const trimmed = raw.trim();
+      for (let rIdx = 0; rIdx < rawLines.length; rIdx++) {
+         const trimmed = rawLines[rIdx].trim();
          if (!trimmed) {
             flushQuotes();
             if (blocks.length > 0 && blocks[blocks.length - 1].type !== 'spacer') {
@@ -797,6 +797,16 @@ const App = () => {
          if (/^>\s*/.test(trimmed)) {
             quoteBuf.push(trimmed.replace(/^>\s*/, '').trim());
             continue;
+         }
+         // Also group un-prefixed 2-line quoted Kural couplets: "Line1 / Line2" (குறள் எண் X)
+         if (/^["“]/.test(trimmed) && !/["”]\s*(?:\((?:குறள்|Kural).*\))?$/.test(trimmed)) {
+            const nextTrimmed = (rawLines[rIdx + 1] || '').trim();
+            if (nextTrimmed && /["”].*(?:குறள்|Kural)/i.test(nextTrimmed)) {
+               flushQuotes();
+               blocks.push({ type: 'blockquote', lines: [trimmed, nextTrimmed] });
+               rIdx++;
+               continue;
+            }
          }
          flushQuotes();
          blocks.push({ type: 'line', text: trimmed });

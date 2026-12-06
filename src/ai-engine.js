@@ -1130,12 +1130,13 @@ ${k.Line2}"
             },
             kavithai: {
                 role: 'celebrated Classical & Modern Tamil Poet (செந்தமிழ்ப் புலவர் / கவிஞர்)',
-                task: 'Compose an evocative, rhythmic Tamil poem (கவிதை) with rich எதுகை (alliteration) and மோனை (rhyme), woven directly around the exact theme and exact verses of the provided Thirukkurals.',
-                structure: `   - தலைப்பு: **செந்தமிழ் கவிதை: [தலைப்பு]**
-   - சந்தமும் உணர்வும் நிறைந்த தமிழ் கவிதைப் பத்திகள் (4-6 சரணங்கள்)
-   - கவிதையின் இடையே வழங்கப்பட்ட உண்மைத் திருக்குறள் அடிகளை (> "...") மற்றும் குறள் எண்ணை இயல்பாக மேற்கோள் காட்டுக
-   - சிந்தனையைத் தூண்டும் நிறைவுக் கவிவரி`,
-                promptLine: 'கீழே வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களையும் அவற்றின் பொருளையும் மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் எதுகை மோனையுடன் கூடிய அழகிய கவிதை (Kavithai) எழுதுங்கள்.'
+                task: 'Compose an evocative, rhythmic Tamil poem (கவிதை) with rich எதுகை (alliteration) and மோனை (rhyme), woven directly around the exact theme and exact verbatim verses of the provided Thirukkurals.',
+                structure: `   - **செந்தமிழ் கவிதை: [தலைப்பு]** (ஒரே ஒரு தலையங்கம் மட்டும்)
+   - முக்கிய விதி: கவிதையில் "அவையடக்கம்:", "முன்னுரை:", "பொருளுரை:", "வினைத்திட்பம்:", "முடிவுரை:" போன்ற கட்டுரை/பேச்சுத் தலைப்புகளை ஒருபோதும் இடக்கூடாது!
+   - நேரடியாக 4 முதல் 6 சந்தம் மிகுந்த கவிதைச் சரணங்களாக (stanzas) எழுதுங்கள். ஒவ்வொரு சரணத்திற்கும் இடையே ஒரு காலி வரி (blank line) விடவும்.
+   - கவிதையின் இடையே வழங்கப்பட்ட உண்மைத் திருக்குறள்களை எழுத்து மாறாமல் அப்படியே > "**முதல் அடி** / **இரண்டாம் அடி**" (குறள் எண் X) என மேற்கோள் காட்டுங்கள்.
+   - கவிதையின் முக்கியமான கருத்தாழம் மிக்க வரிகளை **...** தடித்த எழுத்தில் (bold) சிறப்பிக்கவும்.`,
+                promptLine: 'கீழே வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களையும் அவற்றின் பொருளையும் மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் கட்டுரை/பேச்சுத் தலைப்புகள் எதுவுமின்றி, தூய கவிதை வடிவில் (Kavithai) எதுகை மோனையுடன் எழுதுங்கள்.'
             },
             katturai: {
                 role: 'eminent Tamil Essayist and Thirukkural Researcher (செந்தமிழ் கட்டுரையாளர்)',
@@ -1157,15 +1158,16 @@ YOUR SACRED DUTY:
 ${cfg.task}
 
 CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
-1. 100% PURE TAMIL ONLY: The output MUST be entirely in eloquent, classical Tamil. Absolutely NO ENGLISH words, headings, notes, or translations anywhere in the output!
+1. 100% PURE TAMIL ONLY: The output MUST be entirely in eloquent, classical Tamil with flawless spelling. Absolutely NO ENGLISH words, headings, notes, or translations anywhere in the output!
 2. ZERO FABRICATION: You MUST NEVER invent fake couplets, fake Kural numbers, distorted quotes, or false historical claims.
-3. USE ONLY PROVIDED KURALS: Quote ONLY the exact Thirukkurals and scholar commentaries provided in the context below. Do NOT cite or invent any other Kural numbers or lines outside the provided context.
+3. USE ONLY PROVIDED KURALS VERBATIM: Copy the exact Thirukkural couplets character-for-character from the context below. Do NOT cite or invent any other Kural numbers or lines outside the provided context.
 4. REQUIRED STRUCTURE:
 ${cfg.structure}
 5. FORMATTING & EMPHASIS:
-   - Start with a bold title wrapped in **...** (e.g., **செந்தமிழ் கவிதை: ...**, **மேடை உரை: ...**).
-   - Separate every stanza, section, and paragraph with a blank line for clean readability.
-   - Wrap section headings (**அவையடக்கம்:**, **முன்னுரை:**, **பொருளுரை:**, **முடிவுரை:**, **குறள் எண் ...:**, **பொருள்:**) and key impactful sentences / takeaways in **...** bold.`;
+   - Start with the bold title wrapped in **...** matching your assigned format.
+   - Separate every stanza or paragraph cleanly with a blank line.
+   - Bold key impactful lines/takeaways (and headings ONLY if your format explicitly uses them) with **...**.
+   - Wrap each verbatim Thirukkural couplet cleanly as a blockquote: > "..." (குறள் எண் X).`;
 
         const userPrompt = `${cfg.promptLine} எந்தவொரு போலித் தகவலோ அல்லது ஆங்கிலச் சொல்லோ இருக்கக் கூடாது.
 
