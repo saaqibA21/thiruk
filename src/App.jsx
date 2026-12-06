@@ -795,7 +795,20 @@ const App = () => {
             continue;
          }
          if (/^>\s*/.test(trimmed)) {
-            quoteBuf.push(trimmed.replace(/^>\s*/, '').trim());
+            const firstQuoteLine = trimmed.replace(/^>\s*/, '').trim();
+            quoteBuf.push(firstQuoteLine);
+            // If Gemini started a 2-line blockquote with ">" only on line 1, pull line 2 into the same quote block
+            const nextTrimmed = (rawLines[rIdx + 1] || '').trim();
+            if (
+               /^["“]/.test(firstQuoteLine) &&
+               !/["”]\s*(?:\((?:குறள்|Kural).*\))?$/.test(firstQuoteLine) &&
+               nextTrimmed &&
+               !/^>\s*/.test(nextTrimmed) &&
+               /["”].*(?:குறள்|Kural)/i.test(nextTrimmed)
+            ) {
+               quoteBuf.push(nextTrimmed);
+               rIdx++;
+            }
             continue;
          }
          // Also group un-prefixed 2-line quoted Kural couplets: "Line1 / Line2" (குறள் எண் X)
@@ -870,8 +883,11 @@ const App = () => {
             );
          }
 
-         // Standalone short section headings (e.g., "அவையடக்கம்:", "முன்னுரை", "முடிவுரை")
-         if (/^(?:\*\*)?(?:அவையடக்கம்|தொடக்க வணக்கம்|முன்னுரை|பொருளுரை|மையக்?\s*கருத்து(?:கள்)?|இன்றைய வாழ்வியல் பொருத்தம்|நடைமுறை வாழ்வியல்(?:\s*பயன்பாடு)?|தொகுப்புரை|முடிவுரை|நிறைவுரை)(?:\s*[:：])?(?:\*\*)?$/i.test(line)) {
+         // Standalone short section headings (Speech/Katturai sections or standalone **Bold Subheading**)
+         const isNamedSectionHeading = /^(?:\*\*)?(?:அவையடக்கம்(?:\s*&\s*கம்பீரமான தொடக்க வணக்கம்)?|தொடக்க வணக்கம்|பொருட்பெட்டக முன்னுரை|முன்னுரை|பொருளுரை(?:\s*\/\s*மையக்கருத்துகள்)?|மையக்?\s*கருத்து(?:கள்)?(?:\s*&\s*குறள் மணிமாலை)?|இன்றைய வாழ்வியல் பொருத்தம்|நடைமுறை வாழ்வியல்(?:\s*பயன்பாடு(?:\s*&\s*சிந்தனை எழுச்சி)?)?|தொகுப்புரை|எழுச்சியூட்டும் நிறைவுரை|முடிவுரை|நிறைவுரை)(?:\s*[:：])?(?:\*\*)?$/i.test(line);
+         const isAfterBreak = idx === 0 || blocks[idx - 1]?.type === 'spacer';
+         const isStandaloneBoldHeading = isAfterBreak && /^\*\*[^*]{3,75}\*\*$/.test(line) && !/[.!?,;]$/.test(plainNoStars);
+         if (isNamedSectionHeading || isStandaloneBoldHeading) {
             return (
                <h5 key={idx} className="creative-sub-heading" dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(plainNoStars) }} />
             );

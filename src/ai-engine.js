@@ -667,9 +667,61 @@ const CREATIVE_CONCEPT_CHAPTERS = [
     { keys: ['character', 'ஒழுக்கம்', 'honesty', 'நேர்மை', 'humility', 'அடக்கம்', 'kindness', 'இரக்கம்', 'compassion'], chapters: [14, 30, 13, 25] }
 ];
 
+function formatCreativeResponse(rawText, mode, topic, kurals = []) {
+    if (!rawText) return rawText;
+
+    // 1. Remove any stray non-Tamil/non-Latin corrupted tokens (e.g., occasional Arabic/Thai LLM token glitches)
+    let text = rawText.replace(/[\u0600-\u06FF\u0E00-\u0E7F]+/g, '').trim();
+
+    // 2. Ensure bold format title at the top if Gemini omitted it
+    const TITLE_PREFIX = {
+        speech: 'செந்தமிழ் மேடைப் பேச்சு',
+        urai: 'மேடை உரை',
+        kavithai: 'செந்தமிழ் கவிதை',
+        katturai: 'செந்தமிழ் கட்டுரை'
+    };
+    const expectedPrefix = TITLE_PREFIX[mode] || TITLE_PREFIX.speech;
+    const firstLine = (text.split(/\r?\n/).find(l => l.trim()) || '').replace(/\*\*/g, '').trim();
+    const hasFormatTitle = /^(?:செந்தமிழ்\s*மேடைப்?\s*பேச்சு|மேடைப்?\s*பேச்சு|மேடை\s*உரை|இலக்கிய\s*உரை|செந்தமிழ்\s*கவிதை|திருக்குறள்\s*கவிதை|செந்தமிழ்\s*கட்டுரை|திருக்குறள்\s*கட்டுரை)\s*[:：]/i.test(firstLine);
+
+    if (!hasFormatTitle) {
+        const cleanTitle = cleanCreativeTopic(topic);
+        text = `**${expectedPrefix}: ${cleanTitle}**\n\n${text}`;
+    } else if (!text.split(/\r?\n/)[0].trim().startsWith('**')) {
+        const lines = text.split(/\r?\n/);
+        lines[0] = `**${lines[0].replace(/^#+\s*/, '').replace(/\*\*/g, '').trim()}**`;
+        text = lines.join('\n');
+    }
+
+    // 3. Ensure lines containing exact Kural verses from context are formatted as bold blockquotes (>)
+    const norm = (s) => normalizeTamil(s).replace(/\s+/g, ' ').trim();
+    const kuralLineSet = new Set();
+    for (const k of kurals) {
+        const l1 = norm(k.Line1);
+        const l2 = norm(k.Line2);
+        if (l1.length >= 6) kuralLineSet.add(l1);
+        if (l2.length >= 6) kuralLineSet.add(l2);
+    }
+
+    const formattedLines = text.split(/\r?\n/).map(line => {
+        const trimmed = line.trim();
+        if (!trimmed || /^>\s*/.test(trimmed)) return line;
+        const strippedForMatch = norm(trimmed.replace(/\(?(?:குறள்|kural).*$/i, ''));
+        for (const kl of kuralLineSet) {
+            if (strippedForMatch.includes(kl)) {
+                const cleanQuote = trimmed.replace(/\*\*/g, '');
+                return `> **${cleanQuote}**`;
+            }
+        }
+        return line;
+    });
+
+    return formattedLines.join('\n');
+}
+
 function cleanCreativeTopic(topic) {
     return (topic || '')
-        .replace(/(?:திருக்குறள்|thirukkural|பற்றி|பற்றிய|குறித்து|குறித்த|அடிப்படையில்|ஒரு|என்னும்|என்ற|தலைப்பில்|தலைப்பு|எனக்கு|தருக|தாருங்கள்|எழுதுக|எழுதுங்கள்|எழுது|வேண்டும்|கொடுங்கள்|மேடை|மேடைப்|பேச்சு|இலக்கிய|விளக்க|உரை|கவிதை|மரபுக்கவிதை|புதுக்கவிதை|கட்டுரை|தயார்|செய்து|speech|urai|kavithai|kavidhai|kavitha|poem|poetry|katturai|essay|article|discourse|give|me|write|titled|title|topic|on|about|for|the)+/gi, ' ')
+        .replace(/(?:திருக்குறள்|thirukkural|பற்றிய|பற்றி|குறித்த|குறித்து|அடிப்படையில்|ஒரு|என்னும்|என்ற|என|தலைப்பில்|தலைப்பு|எனக்கு|தாருங்கள்|தருக|எழுதுங்கள்|எழுதுக|எழுது|வேண்டும்|கொடுங்கள்|மேடைப்|மேடை|பேச்சு|இலக்கிய|விளக்க|பொழிப்புரை|பொருளுரை|கருத்துரை|சிறப்புரை|உரை|மரபுக்கவிதை|புதுக்கவிதை|கவிதை|கட்டுரை|தயார்|செய்து|speech|urai|kavithai|kavidhai|kavitha|poem|poetry|katturai|essay|article|discourse|give|me|write|titled|title|topic|on|about|for|the)+/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim() || 'வாழ்வியல் நெறிகள்';
 }
@@ -1106,12 +1158,12 @@ ${k.Line2}"
                 task: isEnhance
                     ? 'Enhance the user\'s speech draft by weaving the provided authentic Thirukkurals seamlessly into their flow with classical rhetorical flair.'
                     : 'Compose an inspiring, structured, classical Tamil stage speech (மேடைப் பேச்சு) on the requested topic with the provided Thirukkurals woven in naturally.',
-                structure: `   - தலைப்பு: **செந்தமிழ் மேடைப் பேச்சு: [தலைப்பு]**
-   - அவையடக்கம் & கம்பீரமான தொடக்க வணக்கம்
-   - பொருட்பெட்டக முன்னுரை (அடுக்குமொழி, எதுகை மோனைத் தமிழ்)
-   - மையக்கருத்து & குறள் மணிமாலை (குறள்களை மேற்கோள் காட்டி உண்மை வாழ்வியல் விளக்கம்)
-   - நடைமுறை வாழ்வியல் பயன்பாடு & சிந்தனை எழுச்சி
-   - எழுச்சியூட்டும் நிறைவுரை (நன்றி, வணக்கம், வாழ்க தமிழ்)`,
+                structure: `   - **செந்தமிழ் மேடைப் பேச்சு: [தலைப்பு]**
+   - **அவையடக்கம் & கம்பீரமான தொடக்க வணக்கம்:**
+   - **பொருட்பெட்டக முன்னுரை:** (அடுக்குமொழி, எதுகை மோனைத் தமிழ்)
+   - **மையக்கருத்து & குறள் மணிமாலை:** (குறள்களை > "**முதல் அடி**\n> **இரண்டாம் அடி**" (குறள் எண் X) என மேற்கோள் காட்டி உண்மை வாழ்வியல் விளக்கம்)
+   - **நடைமுறை வாழ்வியல் பயன்பாடு & சிந்தனை எழுச்சி:**
+   - **எழுச்சியூட்டும் நிறைவுரை:** (நன்றி, வணக்கம், வாழ்க தமிழ்)`,
                 promptLine: 'வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள்களை மட்டுமே அடிப்படையாகக் கொண்டு, 100% தூய செந்தமிழில் ஒரு கம்பீரமான மேடைப் பேச்சைத் தயார் செய்து தாருங்கள்.'
             },
             urai: {
@@ -1158,7 +1210,7 @@ YOUR SACRED DUTY:
 ${cfg.task}
 
 CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
-1. 100% PURE TAMIL ONLY: The output MUST be entirely in eloquent, classical Tamil with flawless spelling. Absolutely NO ENGLISH words, headings, notes, or translations anywhere in the output!
+1. 100% PURE TAMIL ONLY: The output MUST be entirely in eloquent, classical Tamil with flawless spelling and pure Tamil script only. NEVER mix English, Arabic, Thai, or corrupted characters.
 2. ZERO FABRICATION: You MUST NEVER invent fake couplets, fake Kural numbers, distorted quotes, or false historical claims.
 3. USE ONLY PROVIDED KURALS VERBATIM: Copy the exact Thirukkural couplets character-for-character from the context below. Do NOT cite or invent any other Kural numbers or lines outside the provided context.
 4. REQUIRED STRUCTURE:
@@ -1167,9 +1219,11 @@ ${cfg.structure}
    - Start with the bold title wrapped in **...** matching your assigned format.
    - Separate every stanza or paragraph cleanly with a blank line.
    - Bold key impactful lines/takeaways (and headings ONLY if your format explicitly uses them) with **...**.
-   - Wrap each verbatim Thirukkural couplet cleanly as a blockquote: > "..." (குறள் எண் X).`;
+   - Wrap BOTH lines of each verbatim Thirukkural couplet with `>` at the start of every quoted line:
+     > "**முதல் அடி**
+     > **இரண்டாம் அடி**" (குறள் எண் X)`;
 
-        const userPrompt = `${cfg.promptLine} எந்தவொரு போலித் தகவலோ அல்லது ஆங்கிலச் சொல்லோ இருக்கக் கூடாது.
+        const userPrompt = `${cfg.promptLine} எந்தவொரு போலித் தகவலோ அல்லது ஆங்கிலச் சொல்லோ இருக்கக் கூடாது. தடித்த தலைப்பு (**...**), முக்கிய வரிகளுக்கு தடித்த எழுத்து (**...**), மற்றும் குறள் மேற்கோள்களுக்கு (> "...") ஆகியவற்றை முறையாகப் பயன்படுத்துங்கள்.
 
 வழங்கப்பட்டுள்ள உண்மைத் திருக்குறள் தரவுகள் (Use ONLY these Kurals):
 ${kuralContext}
@@ -1178,10 +1232,12 @@ ${kuralContext}
 ${question}`;
 
         // 1. Try Gemini
-        const geminiOutput = await this.callGemini(userPrompt, systemInstruction, { temperature: 0.2 });
+        const geminiOutput = await this.callGemini(userPrompt, systemInstruction, { temperature: 0.1 });
         if (geminiOutput && geminiOutput.length > 60) {
+            const topicLabel = (mode === 'urai' && uraiFields.topic) ? uraiFields.topic : cleanForSearch;
+            const formattedAnswer = formatCreativeResponse(geminiOutput.trim(), mode, topicLabel, enrichedKurals);
             return {
-                answer: geminiOutput.trim(),
+                answer: formattedAnswer,
                 sources: enrichedKurals,
                 searchTerms,
                 creativeType: mode,
