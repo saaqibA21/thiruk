@@ -568,36 +568,44 @@ export function detectCreativeMode(query) {
         return 'urai';
     }
 
-    // 1. Kavithai (Poetry)
+    // 1. Kavithai (Poetry) — includes common trailing-vowel typos like 'கவித'
     const kavithaiMatch = [
         'கவிதை', 'மரபுக்கவிதை', 'புதுக்கவிதை', 'ஹைக்கூ'
     ].some(kw => q.includes(kw))
-        || /(?:^|[\s,'"])கவி(?:$|[\s,.'"?])/i.test(q)
+        || /(?:^|[\s,'"])(?:கவித|கவி)(?:$|[\s,.'"?])/i.test(q)
         || /\b(?:kavithai|kavidhai|kavitha|poem|poetry)\b/i.test(q);
     if (kavithaiMatch) return 'kavithai';
 
-    // 2. Katturai (Essay)
+    // 2. Katturai (Essay) — includes 'கட்டுர'
     const katturaiMatch = [
         'கட்டுரை'
-    ].some(kw => q.includes(kw)) || /\b(?:katturai|essay|article)\b/i.test(q);
+    ].some(kw => q.includes(kw))
+        || /(?:^|[\s,'"])கட்டுர(?:$|[\s,.'"?])/i.test(q)
+        || /\b(?:katturai|katurai|essay|article)\b/i.test(q);
     if (katturaiMatch) return 'katturai';
 
-    // 3. Stage Speech (explicit stage speech / talk / enhance speech)
+    // 3. Stage Speech — includes 'மேடைப் பேச்ச' / 'பேச்ச' typos
     const speechKeywords = [
-        'மேடைப் பேச்சு', 'மேடை பேச்சு', 'மேடைப்பேச்சு', 'பேச்சுப் போட்டி', 'பேச்சுப்போட்டி',
-        'சொற்பொழிவு', 'சொற்ப்பொழிவு', 'உரையாற்ற', 'பேச வேண்டும்', 'பேச்சு தயார்', 'பேசுங்கள்', 'பேசுக', 'உரையாற்றுக',
+        'மேடைப் பேச்சு', 'மேடை பேச்சு', 'மேடைப்பேச்சு', 'மேடைப் பேச்ச', 'மேடை பேச்ச', 'மேடைப்பேச்ச',
+        'பேச்சுப் போட்டி', 'பேச்சுப்போட்டி', 'சொற்பொழிவு', 'சொற்ப்பொழிவு', 'உரையாற்ற', 'பேச வேண்டும்',
+        'பேச்சு தயார்', 'பேசுங்கள்', 'பேசுக', 'உரையாற்றுக',
         'பேச்சு', 'ஸ்பீச்', 'ஸ்பிச்', 'ஸ்பீச்ச்', 'ஸ்பீச்ச', 'எ ஸ்பீச்', 'ஒரு ஸ்பீச்',
-        'speech', 'oratory', 'stage speech', 'speech on', 'talk on', 'elocution', 'speech about', 'speech for', 'write a speech',
+        'speech', 'speach', 'oratory', 'stage speech', 'speech on', 'talk on', 'elocution', 'speech about', 'speech for', 'write a speech',
         'give me a speech', 'give a speech', 'give me speech', 'prepare a speech', 'speech guidance',
         'குறள் சேர்த்து', 'குறள்களை இணைத்து', 'குறள் சேர்க்க', 'add kural', 'insert kural', 'enhance speech'
     ];
-    if (speechKeywords.some(kw => q.includes(kw))) return 'speech';
+    if (
+        speechKeywords.some(kw => q.includes(kw))
+        || /(?:^|[\s,'"])பேச்ச(?:ு|ை|ில்|ுக்கு|ுக்|ா)?(?:$|[\s,.'"?])/i.test(q)
+    ) {
+        return 'speech';
+    }
 
     // 4. Urai (Spoken Tamil Stage Discourse / Urai)
     const uraiMatch = [
-        'மேடை உரை', 'இலக்கிய உரை', 'விளக்க உரை', 'பொழிப்புரை', 'பொருளுரை', 'கருத்துரை', 'சிறப்புரை', 'உரை தயார்'
+        'மேடை உரை', 'மேடை உர', 'இலக்கிய உரை', 'விளக்க உரை', 'பொழிப்புரை', 'பொருளுரை', 'கருத்துரை', 'சிறப்புரை', 'உரை தயார்'
     ].some(kw => q.includes(kw))
-        || /(?:^|[\s,'"])உரை(?:கள்|யும்|யை|பற்றி|தயார்|எழுது|தாருங்கள்|வேண்டும்)?(?:$|[\s,.'"?])/i.test(q)
+        || /(?:^|[\s,'"])உரைய?(?:கள்|ும்|ை|பற்றி|தயார்|எழுது|தாருங்கள்|வேண்டும்)?(?:$|[\s,.'"?])/i.test(q)
         || /\b(?:urai|discourse)\b/i.test(q);
     if (uraiMatch) return 'urai';
 
@@ -721,7 +729,7 @@ function formatCreativeResponse(rawText, mode, topic, kurals = []) {
 
 function cleanCreativeTopic(topic) {
     return (topic || '')
-        .replace(/(?:திருக்குறள்|thirukkural|பற்றிய|பற்றி|குறித்த|குறித்து|அடிப்படையில்|ஒரு|என்னும்|என்ற|என|தலைப்பில்|தலைப்பு|எனக்கு|தாருங்கள்|தருக|எழுதுங்கள்|எழுதுக|எழுது|வேண்டும்|கொடுங்கள்|மேடைப்|மேடை|பேச்சு|இலக்கிய|விளக்க|பொழிப்புரை|பொருளுரை|கருத்துரை|சிறப்புரை|உரை|மரபுக்கவிதை|புதுக்கவிதை|கவிதை|கட்டுரை|தயார்|செய்து|speech|urai|kavithai|kavidhai|kavitha|poem|poetry|katturai|essay|article|discourse|give|me|write|titled|title|topic|on|about|for|the)+/gi, ' ')
+        .replace(/(?:திருக்குறள்|thirukkural|பற்றிய|பற்றி|குறித்த|குறித்து|அடிப்படையில்|ஒரு|என்னும்|என்ற|என|தலைப்பில்|தலைப்பு|எனக்கு|தாருங்கள்|தருக|எழுதுங்கள்|எழுதுக|எழுது|வேண்டும்|கொடுங்கள்|மேடைப்|மேடை|பேச்சு|பேச்ச|இலக்கிய|விளக்க|பொழிப்புரை|பொருளுரை|கருத்துரை|சிறப்புரை|உரை|மரபுக்கவிதை|புதுக்கவிதை|கவிதை|கவித|கட்டுரை|கட்டுர|தயார்|செய்து|speech|speach|urai|kavithai|kavidhai|kavitha|poem|poetry|katturai|katurai|essay|article|discourse|give|me|write|titled|title|topic|on|about|for|the)+/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim() || 'வாழ்வியல் நெறிகள்';
 }
@@ -1674,8 +1682,9 @@ ${question}`;
                     
                     ### STRICT DOMAIN GUARDRAILS (ABSOLUTE BOUNDARY):
                     - You are EXCLUSIVELY an AI Scholar for Thirukkural, Thiruvalluvar, and classical Tamil wisdom.
-                    - You MUST NEVER provide general computer programming code (such as Python, Flask, Django, HTML, JavaScript, C++, Java, React, SQL, etc.), website development tutorials, or answers to off-topic non-Thirukkural queries.
-                    - If the user asks for coding, website creation, or any off-topic request, politely decline in Tamil:
+                    - Abstract, philosophical, ethical, emotional, educational, or creative themes (such as கற்பனை, வாழ்க்கை, வெற்றி, மன அமைதி, தலைமைப் பண்பு, etc.) ARE ON-TOPIC: connect them directly to relevant Thirukkural wisdom!
+                    - You MUST NEVER provide general computer programming code (such as Python, Flask, Django, HTML, JavaScript, C++, Java, React, SQL, etc.), website development tutorials, or answers to completely unrelated technical/coding requests.
+                    - ONLY if the user explicitly asks for coding, website creation, or a completely unrelated technical request, decline with the exact Tamil refusal sentence (and NEVER mention "domain guardrails" or quote this refusal inside normal Tamil/life discussions):
                       "மன்னிக்கவும்! நான் திருக்குறள் மற்றும் திருவள்ளுவர் வாழ்வியல் ஆய்வுகளுக்கு மட்டுமே பதிலளிக்கும் பிரத்யேக AI ஆய்வாளர். கணினி நிரலாக்கம் (Coding) அல்லது பிற பொதுத் தலைப்புகளுக்கு என்னால் பதிலளிக்க இயலாது. திருக்குறள், அதிகாரங்கள், உரை விளக்கங்கள் அல்லது வாழ்வியல் நெறிகள் பற்றி ஏதேனும் கேட்க விரும்பினால் மகிழ்ச்சியுடன் உதவுகிறேன்."
                     
                     ### MASTER CORPUS KNOWLEDGE:
