@@ -755,12 +755,71 @@ const App = () => {
       setQuery(prev => prev + char);
    };
 
+   const formatInlineMarkdown = (text) => {
+      const escaped = (text || '')
+         .replace(/&/g, '&amp;')
+         .replace(/</g, '&lt;')
+         .replace(/>/g, '&gt;');
+      let html = escaped
+         .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+         .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      // Auto-bold key Tamil section prefixes if Gemini didn't wrap them in **...**
+      html = html.replace(
+         /^((?:அவையடக்கம்|தொடக்க வணக்கம்|முன்னுரை|பொருளுரை|மையக்?\s*கருத்து(?:கள்)?|நடைமுறை வாழ்வியல்(?:\s*பயன்பாடு)?|இன்றைய வாழ்வியல் பொருத்தம்|தொகுப்புரை|முடிவுரை|நிறைவுரை|தலைப்பு|பொருள்|பொழிப்புரை|தெளிவுரை|கருத்துரை|விளக்கம்|குறள்\s*(?:எண்)?\s*\d+|சிந்தனை\s*\d+)\s*[:：])/i,
+         '<strong>$1</strong>'
+      );
+      return html;
+   };
+
    const parseFormattedContent = (content, msgSources = [], searchTerms = [], skipDedupe = false) => {
       if (!content || !content.trim()) return null;
-      const lines = content.split('\n').filter(l => l.trim() !== '');
-      if (lines.length === 0) return null;
+      const rawLines = content.split(/\r?\n/);
 
-      return lines.map((line, idx) => {
+      // Group consecutive blockquotes (>) and preserve paragraph/stanza spacing
+      const blocks = [];
+      let quoteBuf = [];
+      const flushQuotes = () => {
+         if (quoteBuf.length > 0) {
+            blocks.push({ type: 'blockquote', lines: quoteBuf });
+            quoteBuf = [];
+         }
+      };
+
+      for (const raw of rawLines) {
+         const trimmed = raw.trim();
+         if (!trimmed) {
+            flushQuotes();
+            if (blocks.length > 0 && blocks[blocks.length - 1].type !== 'spacer') {
+               blocks.push({ type: 'spacer' });
+            }
+            continue;
+         }
+         if (/^>\s*/.test(trimmed)) {
+            quoteBuf.push(trimmed.replace(/^>\s*/, '').trim());
+            continue;
+         }
+         flushQuotes();
+         blocks.push({ type: 'line', text: trimmed });
+      }
+      flushQuotes();
+
+      return blocks.map((block, idx) => {
+         if (block.type === 'spacer') {
+            return <div key={idx} className="creative-spacer" />;
+         }
+
+         if (block.type === 'blockquote') {
+            return (
+               <blockquote key={idx} className="creative-kural-quote">
+                  {block.lines.map((ql, qIdx) => (
+                     <div key={qIdx} dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(ql) }} />
+                  ))}
+               </blockquote>
+            );
+         }
+
+         const line = block.text;
+
          // If cards are displayed below, suppress duplicate Kural bullets or Kural couplets in text (except for full creative speeches/urai/poems/essays)
          if (!skipDedupe && msgSources && msgSources.length > 0) {
             if (line.startsWith('• **குறள்') || line.startsWith('• குறள்')) {
@@ -790,11 +849,38 @@ const App = () => {
             }
          }
 
-         // If line contains analytical bullet or contextual phrase, format as clean readable text
-         if (line.startsWith('• **குறள்') || line.startsWith('• குறள்') || line.includes('இக்குறளில்') || line.startsWith('•') || line.startsWith('*') || line.includes('விளக்கம்:')) {
-            const formatted = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\*(.*?)\*/g, '<em>$1</em>');
+         // Markdown headings (#, ##, ###) or Creative Document Titles
+         const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+         const plainNoStars = line.replace(/\*\*/g, '').trim();
+         const isCreativeTitle = /^(?:செந்தமிழ்\s*கவிதை|திருக்குறள்\s*கவிதை|செந்தமிழ்\s*மேடைப்\s*பேச்சு|மேடைப்?\s*பேச்சு|மேடை\s*உரை|இலக்கிய\s*உரை|செந்தமிழ்\s*கட்டுரை|திருக்குறள்\s*கட்டுரை)\s*[:：]/i.test(plainNoStars);
+         if (headingMatch || isCreativeTitle) {
+            const titleText = headingMatch ? headingMatch[1] : plainNoStars;
             return (
-               <div key={idx} className="analysis-bullet-line" style={{ margin: '0.45rem 0', lineHeight: '1.6' }} dangerouslySetInnerHTML={{ __html: formatted }} />
+               <h4 key={idx} className={isCreativeTitle ? 'creative-doc-title' : 'creative-section-heading'} dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(titleText) }} />
+            );
+         }
+
+         // Standalone short section headings (e.g., "அவையடக்கம்:", "முன்னுரை", "முடிவுரை")
+         if (/^(?:\*\*)?(?:அவையடக்கம்|தொடக்க வணக்கம்|முன்னுரை|பொருளுரை|மையக்?\s*கருத்து(?:கள்)?|இன்றைய வாழ்வியல் பொருத்தம்|நடைமுறை வாழ்வியல்(?:\s*பயன்பாடு)?|தொகுப்புரை|முடிவுரை|நிறைவுரை)(?:\s*[:：])?(?:\*\*)?$/i.test(line)) {
+            return (
+               <h5 key={idx} className="creative-sub-heading" dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(plainNoStars) }} />
+            );
+         }
+
+         // Standalone quoted Kural couplet line (e.g., "உள்ளுவ தெல்லாம்..." (குறள் 596))
+         if (/^[*"'“‘].*[*"'”’]\s*(?:\((?:குறள்|Kural).*?\))?$/.test(line) && line.includes('குறள்')) {
+            return (
+               <blockquote key={idx} className="creative-kural-quote">
+                  <div dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(line) }} />
+               </blockquote>
+            );
+         }
+
+         // If line contains analytical bullet or contextual phrase, format as clean readable text
+         if (line.startsWith('• **குறள்') || line.startsWith('• குறள்') || line.includes('இக்குறளில்') || line.startsWith('•') || line.startsWith('* ') || line.startsWith('- ') || line.includes('விளக்கம்:')) {
+            const cleanBullet = line.replace(/^[-*]\s+/, '• ');
+            return (
+               <div key={idx} className="analysis-bullet-line" style={{ margin: '0.45rem 0', lineHeight: '1.65' }} dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(cleanBullet) }} />
             );
          }
 
@@ -834,9 +920,14 @@ const App = () => {
          if (line.includes('**Philosophical Meaning:**')) {
             return <div key={idx} className="tamil-exp"><strong>பொருள்:</strong> {line.replace('**Philosophical Meaning:**', '')}</div>;
          }
-         
-         const formattedLine = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-         return <p key={idx} style={{ margin: '0.35rem 0' }} dangerouslySetInnerHTML={{ __html: formattedLine }} />;
+
+         // Bold important concluding slogans / closing lines automatically if unbolded
+         const isClosingSlogan = /^(?:நன்றி[!,.\s]*வணக்கம்|வாழ்க தமிழ்|குறள் வழி நிற்போம்)/.test(plainNoStars);
+         if (isClosingSlogan && !line.includes('**')) {
+            return <p key={idx} className="creative-emphasis-line" dangerouslySetInnerHTML={{ __html: `<strong>${formatInlineMarkdown(line)}</strong>` }} />;
+         }
+
+         return <p key={idx} style={{ margin: '0.32rem 0', lineHeight: '1.7' }} dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(line) }} />;
       });
    };
 

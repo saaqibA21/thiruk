@@ -1161,7 +1161,11 @@ CRITICAL RULES (ABSOLUTE TRUTH & ZERO HALLUCINATION):
 2. ZERO FABRICATION: You MUST NEVER invent fake couplets, fake Kural numbers, distorted quotes, or false historical claims.
 3. USE ONLY PROVIDED KURALS: Quote ONLY the exact Thirukkurals and scholar commentaries provided in the context below. Do NOT cite or invent any other Kural numbers or lines outside the provided context.
 4. REQUIRED STRUCTURE:
-${cfg.structure}`;
+${cfg.structure}
+5. FORMATTING & EMPHASIS:
+   - Start with a bold title wrapped in **...** (e.g., **செந்தமிழ் கவிதை: ...**, **மேடை உரை: ...**).
+   - Separate every stanza, section, and paragraph with a blank line for clean readability.
+   - Wrap section headings (**அவையடக்கம்:**, **முன்னுரை:**, **பொருளுரை:**, **முடிவுரை:**, **குறள் எண் ...:**, **பொருள்:**) and key impactful sentences / takeaways in **...** bold.`;
 
         const userPrompt = `${cfg.promptLine} எந்தவொரு போலித் தகவலோ அல்லது ஆங்கிலச் சொல்லோ இருக்கக் கூடாது.
 
