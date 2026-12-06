@@ -642,9 +642,34 @@ export function isSpeechContent(text) {
     return detectCreativeContentType(text) !== null;
 }
 
+const CREATIVE_STOP_WORDS = new Set([
+    'திருக்குறள்', 'thirukkural', 'kural', 'குறள்', 'பற்றி', 'பற்றிய', 'குறித்து', 'குறித்த',
+    'அடிப்படையில்', 'ஒரு', 'என்னும்', 'என்ற', 'என', 'என்று', 'தலைப்பில்', 'தலைப்பு',
+    'எனக்கு', 'தருக', 'தாருங்கள்', 'எழுதுக', 'எழுதுங்கள்', 'எழுது', 'வேண்டும்', 'கொடுங்கள்',
+    'உள்ள', 'கொண்ட', 'மேடை', 'மேடைப்', 'பேச்சு', 'இலக்கிய', 'விளக்க', 'உரை',
+    'கவிதை', 'மரபுக்கவிதை', 'புதுக்கவிதை', 'கட்டுரை', 'தயார்', 'செய்து',
+    'give', 'me', 'a', 'an', 'the', 'on', 'about', 'for', 'of', 'with', 'in', 'to', 'and',
+    'from', 'based', 'write', 'create', 'make', 'generate', 'prepare', 'topic', 'titled', 'title',
+    'speech', 'urai', 'kavithai', 'kavidhai', 'kavitha', 'poem', 'poetry', 'katturai', 'essay', 'article', 'discourse'
+]);
+
+const CREATIVE_CONCEPT_CHAPTERS = [
+    { keys: ['imagination', 'கற்பனை', 'creativity', 'creative', 'படைப்பாற்றல்', 'dream', 'dreams', 'கனவு', 'vision', 'தொலைநோக்கு', 'thought', 'thoughts', 'எண்ணம்', 'சிந்தனை', 'mind', 'உள்ளம்', 'மனம்', 'idea', 'ideas'], chapters: [60, 67, 43, 46], preferredKurals: [596, 666, 34, 421] },
+    { keys: ['success', 'வெற்றி', 'achievement', 'சாதனை', 'goal', 'இலக்கு', 'ambition', 'effort', 'முயற்சி', 'hard work', 'உழைப்பு', 'perseverance'], chapters: [62, 60, 67, 49], preferredKurals: [611, 596, 666, 484] },
+    { keys: ['confidence', 'தன்னம்பிக்கை', 'courage', 'தைரியம்', 'வீரம்', 'bravery', 'strength', 'வலிமை', 'resilience'], chapters: [60, 63, 48, 78], preferredKurals: [591, 621, 471, 596] },
+    { keys: ['leadership', 'leader', 'தலைமை', 'governance', 'ஆட்சி', 'politics', 'அரசியல்', 'king', 'மன்னன்'], chapters: [39, 55, 64, 65] },
+    { keys: ['time', 'நேரம்', 'காலம்', 'punctuality'], chapters: [49, 50, 61] },
+    { keys: ['nature', 'இயற்கை', 'environment', 'சுற்றுச்சூழல்', 'rain', 'மழை', 'water', 'தண்ணீர்', 'farming', 'agriculture', 'விவசாயம்'], chapters: [2, 104] },
+    { keys: ['happiness', 'மகிழ்ச்சி', 'joy', 'peace', 'அமைதி', 'stress', 'மனஅமைதி', 'calm'], chapters: [31, 35, 37, 16] },
+    { keys: ['youth', 'இளைஞர்', 'student', 'students', 'மாணவர்', 'மாணவர்கள்', 'technology', 'தொழில்நுட்பம்', 'science', 'அறிவியல்', 'future', 'எதிர்காலம்'], chapters: [40, 42, 43, 60, 62] },
+    { keys: ['women', 'woman', 'பெண்', 'family', 'குடும்பம்', 'mother', 'தாய்', 'father', 'தந்தை', 'parents', 'பெற்றோர்'], chapters: [5, 6, 7] },
+    { keys: ['wealth', 'money', 'செல்வம்', 'பணம்', 'business', 'தொழில்', 'commerce', 'வணிகம்'], chapters: [76, 101, 23] },
+    { keys: ['character', 'ஒழுக்கம்', 'honesty', 'நேர்மை', 'humility', 'அடக்கம்', 'kindness', 'இரக்கம்', 'compassion'], chapters: [14, 30, 13, 25] }
+];
+
 function cleanCreativeTopic(topic) {
     return (topic || '')
-        .replace(/(?:திருக்குறள்|thirukkural|பற்றி|பற்றிய|குறித்து|அடிப்படையில்|ஒரு|மேடை|மேடைப்|பேச்சு|இலக்கிய|விளக்க|உரை|கவிதை|மரபுக்கவிதை|புதுக்கவிதை|கட்டுரை|தயார்|செய்து|எழுதுக|எழுது|தாருங்கள்|வேண்டும்|speech|urai|kavithai|kavidhai|poem|katturai|essay|article|on|about)+/gi, ' ')
+        .replace(/(?:திருக்குறள்|thirukkural|பற்றி|பற்றிய|குறித்து|குறித்த|அடிப்படையில்|ஒரு|என்னும்|என்ற|தலைப்பில்|தலைப்பு|எனக்கு|தருக|தாருங்கள்|எழுதுக|எழுதுங்கள்|எழுது|வேண்டும்|கொடுங்கள்|மேடை|மேடைப்|பேச்சு|இலக்கிய|விளக்க|உரை|கவிதை|மரபுக்கவிதை|புதுக்கவிதை|கட்டுரை|தயார்|செய்து|speech|urai|kavithai|kavidhai|kavitha|poem|poetry|katturai|essay|article|discourse|give|me|write|titled|title|topic|on|about|for|the)+/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim() || 'வாழ்வியல் நெறிகள்';
 }
@@ -835,6 +860,182 @@ export class KuralAI {
         return this.handleCreativeRequest(question, queryForSearch, 'speech');
     }
 
+    async selectCreativeChaptersWithAI(topic, contextText = '') {
+        if (!topic || topic.length < 2) return [];
+        try {
+            const chapterList = ALL_ATHIGARAMS.map(a => `${a.n}:${a.name}(${a.en})`).join(', ');
+            const prompt = `Topic: "${topic}"${contextText ? `\nContext: ${contextText}` : ''}\n\nChapters:\n${chapterList}\n\nReturn ONLY 3 most conceptually relevant chapter numbers as comma-separated integers (e.g. 60, 67, 43). No words.`;
+            const raw = await this.callGemini(
+                prompt,
+                'You map any modern or classical topic to the 3 most relevant Thirukkural chapter numbers (1-133). Output ONLY comma-separated numbers.',
+                { temperature: 0, maxOutputTokens: 40 }
+            );
+            if (!raw) return [];
+            const nums = (raw.match(/\b\d{1,3}\b/g) || [])
+                .map(n => parseInt(n, 10))
+                .filter(n => n >= 1 && n <= 133);
+            return [...new Set(nums)].slice(0, 4);
+        } catch {
+            return [];
+        }
+    }
+
+    pickKuralsFromChapters(chapterNumbers, limit = 4, preferredNumbers = []) {
+        const picked = [];
+        const seen = new Set();
+
+        for (const pNum of preferredNumbers) {
+            if (picked.length >= limit) break;
+            const found = this.dataset.find(k => k.Number === pNum);
+            if (found && !seen.has(found.Number)) {
+                seen.add(found.Number);
+                picked.push(found);
+            }
+        }
+
+        for (const chNum of chapterNumbers) {
+            if (picked.length >= limit) break;
+            const start = (chNum - 1) * 10 + 1;
+            const chKurals = this.dataset.filter(k => k.Number >= start && k.Number < start + 10);
+            for (const k of chKurals.slice(0, 2)) {
+                if (picked.length >= limit) break;
+                if (!seen.has(k.Number)) {
+                    seen.add(k.Number);
+                    picked.push(k);
+                }
+            }
+        }
+        return picked;
+    }
+
+    async resolveCreativeKurals(cleanForSearch, queryForSearch, mode, uraiFields, kuralLimit) {
+        const rawWords = (cleanForSearch || '').split(/\s+/).filter(w => w.length >= 2);
+        const meaningfulWords = rawWords.filter(w => !CREATIVE_STOP_WORDS.has(w.toLowerCase()));
+        const effectiveQuery = meaningfulWords.join(' ').trim() || cleanForSearch;
+
+        // 1. Direct Athigaram match on topic or meaningful stemmed words (e.g., "கல்வியின் வலிமை" -> "கல்வி")
+        for (const tw of [effectiveQuery, ...meaningfulWords, ...meaningfulWords.map(w => getTamilStem(w))]) {
+            if (!tw || tw.length < 2 || CREATIVE_STOP_WORDS.has(tw.toLowerCase())) continue;
+            const ath = getAthigaramDetails(tw, this.dataset);
+            if (ath && ath.kurals?.length > 0) {
+                return {
+                    kurals: ath.kurals.slice(0, kuralLimit),
+                    searchTerms: [ath.chapterName],
+                    targetWord: ath.chapterName
+                };
+            }
+        }
+
+        // 2. Semantic Concept Map for abstract Tamil/English topics (e.g., "imagination", "கற்பனை", "success", "creativity")
+        const combinedLower = `${effectiveQuery} ${uraiFields.purpose || ''}`.toLowerCase();
+        for (const entry of CREATIVE_CONCEPT_CHAPTERS) {
+            if (entry.keys.some(k => combinedLower.includes(k))) {
+                const kurals = this.pickKuralsFromChapters(entry.chapters, kuralLimit, entry.preferredKurals || []);
+                if (kurals.length > 0) {
+                    const primaryCh = ALL_ATHIGARAMS.find(a => a.n === entry.chapters[0]);
+                    return {
+                        kurals,
+                        searchTerms: primaryCh ? [primaryCh.name] : [],
+                        targetWord: primaryCh ? primaryCh.name : effectiveQuery
+                    };
+                }
+            }
+        }
+
+        // 3. Exact verse search via existing search() ONLY on non-stop-words
+        if (effectiveQuery && !CREATIVE_STOP_WORDS.has(effectiveQuery.toLowerCase())) {
+            const directSearch = await this.search(effectiveQuery);
+            if (directSearch.results && directSearch.results.length > 0) {
+                return {
+                    kurals: directSearch.results.slice(0, kuralLimit),
+                    searchTerms: directSearch.searchTerms || [],
+                    targetWord: directSearch.targetWord || effectiveQuery
+                };
+            }
+        }
+
+        for (const word of meaningfulWords) {
+            const wordRes = await this.search(word);
+            if (wordRes.results && wordRes.results.length > 0) {
+                return {
+                    kurals: wordRes.results.slice(0, kuralLimit),
+                    searchTerms: wordRes.searchTerms || [],
+                    targetWord: wordRes.targetWord || word
+                };
+            }
+        }
+
+        if (mode === 'urai' && uraiFields.purpose) {
+            const purposeWords = normalizeTamil(uraiFields.purpose)
+                .split(/\s+/)
+                .filter(w => w.length >= 2 && !CREATIVE_STOP_WORDS.has(w.toLowerCase()));
+            for (const pw of purposeWords) {
+                const pwAth = getAthigaramDetails(getTamilStem(pw), this.dataset) || getAthigaramDetails(pw, this.dataset);
+                if (pwAth && pwAth.kurals?.length > 0) {
+                    return {
+                        kurals: pwAth.kurals.slice(0, kuralLimit),
+                        searchTerms: [pwAth.chapterName],
+                        targetWord: pwAth.chapterName
+                    };
+                }
+                const pwRes = await this.search(pw);
+                if (pwRes.results && pwRes.results.length > 0) {
+                    return {
+                        kurals: pwRes.results.slice(0, kuralLimit),
+                        searchTerms: pwRes.searchTerms || [],
+                        targetWord: pwRes.targetWord || pw
+                    };
+                }
+            }
+        }
+
+        // 4. Commentary & English Translation scan (scoped ONLY to creative requests, never touching normal search())
+        if (meaningfulWords.length > 0) {
+            const scored = this.dataset.map(k => {
+                const hay = `${k.mv || ''} ${k.sp || ''} ${k.mk || ''} ${k.simple_explanation || ''} ${k.Translation || ''} ${k.explanation || ''}`.toLowerCase();
+                let score = 0;
+                for (const w of meaningfulWords) {
+                    const lw = w.toLowerCase();
+                    const stem = getTamilStem(w);
+                    if (hay.includes(lw)) score += 10;
+                    else if (stem.length >= 3 && hay.includes(stem)) score += 5;
+                }
+                return { k, score };
+            }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+
+            if (scored.length > 0) {
+                const topKurals = scored.slice(0, kuralLimit).map(x => x.k);
+                const firstCh = ALL_ATHIGARAMS.find(a => a.n === Math.ceil(topKurals[0].Number / 10));
+                return {
+                    kurals: topKurals,
+                    searchTerms: firstCh ? [firstCh.name] : [],
+                    targetWord: firstCh ? firstCh.name : effectiveQuery
+                };
+            }
+        }
+
+        // 5. Smart AI Chapter Selector: ask Gemini to pick relevant Athigaram numbers from all 133 chapters, then fetch real Kurals
+        const aiChapters = await this.selectCreativeChaptersWithAI(effectiveQuery || queryForSearch, uraiFields.purpose || '');
+        if (aiChapters.length > 0) {
+            const aiKurals = this.pickKuralsFromChapters(aiChapters, kuralLimit);
+            if (aiKurals.length > 0) {
+                const primaryCh = ALL_ATHIGARAMS.find(a => a.n === aiChapters[0]);
+                return {
+                    kurals: aiKurals,
+                    searchTerms: primaryCh ? [primaryCh.name] : [],
+                    targetWord: primaryCh ? primaryCh.name : ''
+                };
+            }
+        }
+
+        // 6. Last-resort offline fallback
+        return {
+            kurals: this.dataset.slice(0, Math.min(3, kuralLimit)),
+            searchTerms: [],
+            targetWord: ''
+        };
+    }
+
     async handleCreativeRequest(question, queryForSearch, mode = 'speech') {
         const isEnhance = mode === 'speech' && (isEnhanceSpeechRequest(question) || isEnhanceSpeechRequest(queryForSearch));
         const uraiFields = mode === 'urai' ? parseUraiRequestFields(question) : {};
@@ -855,7 +1056,7 @@ export class KuralAI {
             cleanForSearch = uraiFields.topic;
         }
 
-        // Ground strictly in our dataset: explicit Kural #, Athigaram, or keyword search
+        // Ground strictly in our dataset: explicit Kural #, Athigaram, concept map, keyword, commentary, or AI chapter selection
         let matchingKurals = [];
         let searchTerms = [];
         let targetWord = cleanForSearch;
@@ -876,37 +1077,10 @@ export class KuralAI {
         }
 
         if (matchingKurals.length === 0) {
-            // Prioritize direct Athigaram match on topic or stemmed topic words (e.g., "கல்வியின் வலிமை" -> "கல்வி")
-            const topicWords = (cleanForSearch || '').split(/\s+/).filter(w => w.length >= 2);
-            let searchRes = null;
-            for (const tw of [cleanForSearch, ...topicWords, ...topicWords.map(w => getTamilStem(w))]) {
-                if (!tw || tw.length < 2) continue;
-                const ath = getAthigaramDetails(tw, this.dataset);
-                if (ath && ath.kurals?.length > 0) {
-                    searchRes = { results: ath.kurals, searchTerms: [ath.chapterName], targetWord: ath.chapterName };
-                    break;
-                }
-            }
-            if (!searchRes) {
-                searchRes = await this.search(cleanForSearch || queryForSearch);
-            }
-            if ((!searchRes.results || searchRes.results.length === 0) && mode === 'urai' && uraiFields.purpose) {
-                searchRes = await this.search(uraiFields.purpose);
-            }
-            if ((!searchRes.results || searchRes.results.length === 0) && cleanForSearch.includes(' ')) {
-                for (const word of topicWords) {
-                    const wordRes = await this.search(word);
-                    if (wordRes.results && wordRes.results.length > 0) {
-                        searchRes = wordRes;
-                        break;
-                    }
-                }
-            }
-            matchingKurals = (searchRes.results && searchRes.results.length > 0)
-                ? searchRes.results.slice(0, kuralLimit)
-                : this.dataset.slice(0, Math.min(3, kuralLimit));
-            searchTerms = searchRes.searchTerms || [];
-            targetWord = searchRes.targetWord || cleanForSearch;
+            const resolved = await this.resolveCreativeKurals(cleanForSearch, queryForSearch, mode, uraiFields, kuralLimit);
+            matchingKurals = resolved.kurals;
+            searchTerms = resolved.searchTerms;
+            targetWord = resolved.targetWord;
         }
 
         const enrichedKurals = matchingKurals.map(k => {
