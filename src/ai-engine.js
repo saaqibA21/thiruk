@@ -3,7 +3,7 @@ const CHAPTER_INDEX = [
 ];
 
 const TRIVIA_KNOWLEDGE = {
-    "இயல்": "**திருக்குறள் இயல்கள் விவரம்:**\n\nதிருக்குறளில் மொத்தம் **9 இயல்கள்** உள்ளன:\n• **அறத்துப்பால் (4 இயல்கள்):** பாயிரவியல், இல்லறவியல், துறவறவியல், ஊழியல்\n• **பொருட்பால் (7 இயல்கள்):** அரசியல், அமைச்சியல், அரணியல், கூழியல், படையியல், நட்பியல், குடியியல்\n• **காமத்துப்பால் (2 இயல்கள்):** களவியல், கற்பியல்",
+    "இயல்": "**திருக்குறள் இயல்கள் விவரம்:**\n\nதிருக்குறளில் மொத்தம் **9 இயல்கள்** உள்ளன:\n• **அறத்துப்பால் (4 இயல்கள்):** பாயிரவியல், இல்லறவியல், துறவறவியல், ஊழியல்\n• **பொருட்பால் (3 இயல்கள்):** அரசியல், அங்கவியல், ஒழிபியல்\n• **காமத்துப்பால் (2 இயல்கள்):** களவியல், கற்பியல்",
     "பால்": "**திருக்குறள் பால்கள் விவரம்:**\n\nதிருக்குறளில் மொத்தம் **3 பால்கள்** உள்ளன:\n1. **அறத்துப்பால்:** 38 அதிகாரங்கள் (குறள் 1 - 380)\n2. **பொருட்பால்:** 70 அதிகாரங்கள் (குறள் 381 - 1080)\n3. **காமத்துப்பால்:** 25 அதிகாரங்கள் (குறள் 1081 - 1330)",
     "எழுத்து": "**திருக்குறள் எழுத்துக்கள் புள்ளிவிவரம்:**\n\n• **மொத்த எழுத்துக்கள்:** **42,194**\n• **பயன்படுத்தப்பட்ட தமிழ் எழுத்துக்கள்:** **37**\n• **அதிகம் பயன்படுத்தப்பட்ட எழுத்து:** **'னி'** (1,705 முறை)\n• **பயன்படுத்தப்படாத ஒரே உயிர் எழுத்து:** **'ஔ'**\n• **முதல் எழுத்து:** **'அ'** (குறள் 1)\n• **கடைசி எழுத்து:** **'ன்'** (குறள் 1330)",
     "சொல்": "**திருக்குறள் சொல் மற்றும் சீர் புள்ளிவிவரங்கள்:**\n\n• **மொத்த சீர்கள் (Metrical Words / Seers):** **9,310 சீர்கள்** (1,330 குறள்கள் × 7 சீர்கள்)\n• **மொத்த சொற்கள் (Lexical / Grammatical Words):** **சுமார் 14,000 சொற்கள்** (சொல் புணர்ச்சிகளைப் பிரித்து இலக்கணப்படி கணக்கிடும்போது)\n• **ஒரு குறளுக்கு:** முதல் அடியில் 4 சீர்கள், இரண்டாம் அடியில் 3 சீர்கள் என மொத்தம் 7 சீர்கள்.",
@@ -510,6 +510,16 @@ function isOffTopicQuery(query) {
     return false;
 }
 
+function stripForeignScripts(text) {
+    if (!text || typeof text !== 'string') return text;
+    // Strip stray non-Tamil Indic (Devanagari/Hindi, Bengali, Gujarati, Gurmukhi, Oriya, Telugu, Kannada, Malayalam),
+    // Thai, Arabic, and CJK tokens while keeping Tamil (U+0B80-U+0BFF), ASCII, and newlines intact.
+    return text
+        .replace(/[\u0600-\u06FF\u0900-\u0B7F\u0C00-\u0E7F\u4E00-\u9FFF]+/g, '')
+        .replace(/[^\S\r\n]{2,}/g, ' ')
+        .trim();
+}
+
 function sanitizeResponse(rawAnswer) {
     if (!rawAnswer) return rawAnswer;
     
@@ -521,7 +531,7 @@ function sanitizeResponse(rawAnswer) {
         return OFF_TOPIC_RESPONSE;
     }
 
-    return rawAnswer;
+    return stripForeignScripts(rawAnswer);
 }
 
 export function parseUraiRequestFields(text) {
@@ -678,8 +688,8 @@ const CREATIVE_CONCEPT_CHAPTERS = [
 function formatCreativeResponse(rawText, mode, topic, kurals = []) {
     if (!rawText) return rawText;
 
-    // 1. Remove any stray non-Tamil/non-Latin corrupted tokens (e.g., occasional Arabic/Thai LLM token glitches)
-    let text = rawText.replace(/[\u0600-\u06FF\u0E00-\u0E7F]+/g, '').trim();
+    // 1. Remove any stray non-Tamil foreign script tokens (Hindi/Devanagari, Bengali, Arabic, Thai, etc.)
+    let text = stripForeignScripts(rawText);
 
     // 2. Ensure bold format title at the top if Gemini omitted it
     const TITLE_PREFIX = {
@@ -1299,24 +1309,54 @@ ${question}`;
         }
 
         const cleanQuery = normalizeTamil(query);
-        
-        const startKeywords = ['தொடங்கும்', 'துடங்கும்', 'துவங்கும்', 'ஆரம்பிக்கும்', 'starting', 'start', 'starts', 'தொடக்கம்', 'துவக்கம்'];
-        const endKeywords = ['முடியும்', 'ending', 'ends', 'முடிவு'];
-        
-        const isStartsWith = startKeywords.some(kw => cleanQuery.includes(kw));
-        const isEndsWith = endKeywords.some(kw => cleanQuery.includes(kw));
-        
         const allWords = cleanQuery.split(/\s+/);
-        const ignoreWords = [...startKeywords, ...endKeywords, 'குறள்', 'திருக்குறள்', 'என்று', 'என', 'என்னா', 'என்னும்', 'என்ற', 'சொல்', 'வார்த்தை', 'பொருள்', 'விளக்கம்', 'என்ன', 'கூறு', 'சொல்லுங்கள்'];
+
+        const tamilStartKeywords = ['தொடங்கும்', 'துடங்கும்', 'துவங்கும்', 'ஆரம்பிக்கும்', 'தொடக்கம்', 'துவக்கம்'];
+        const engStartKeywords = ['starting', 'start', 'starts'];
+        const tamilEndKeywords = ['முடியும்', 'முடிவு'];
+        const engEndKeywords = ['ending', 'ends'];
+        const startKeywords = [...tamilStartKeywords, ...engStartKeywords];
+        const endKeywords = [...tamilEndKeywords, ...engEndKeywords];
+
+        const isStartsWith = tamilStartKeywords.some(kw => cleanQuery.includes(kw)) || engStartKeywords.some(kw => allWords.includes(kw));
+        const isEndsWith = tamilEndKeywords.some(kw => cleanQuery.includes(kw)) || engEndKeywords.some(kw => allWords.includes(kw));
+        const ignoreWords = [
+            ...startKeywords, ...endKeywords,
+            'குறள்', 'திருக்குறள்', 'திருக்குறளில்', 'திருக்குறளின்', 'என்று', 'என', 'என்னா', 'என்னும்', 'என்ற', 'என்றால்',
+            'சொல்', 'வார்த்தை', 'பொருள்', 'விளக்கம்', 'விளக்குக', 'என்ன', 'எது', 'எவை', 'யாவை', 'யார்', 'எப்போது', 'எங்கே', 'எந்த',
+            'கூறு', 'கூறுங்கள்', 'சொல்லுங்கள்', 'தெரிவி', 'பற்றி', 'பற்றிய', 'குறித்து', 'குறித்த', 'ஒரு',
+            'what', 'which', 'who', 'whom', 'where', 'when', 'why', 'how', 'is', 'are', 'was', 'were',
+            'the', 'a', 'an', 'in', 'on', 'of', 'to', 'for', 'with', 'from', 'about', 'explain', 'tell',
+            'me', 'give', 'meaning', 'mean', 'does', 'do', 'did', 'say', 'says', 'thirukkural', 'kural'
+        ];
         const searchTerms = allWords.filter(t => !ignoreWords.includes(t) && t.length > 1);
-        const target = searchTerms[0] || allWords[0];
+        if (searchTerms.length === 0) {
+            return { results: [], searchTerms: [], targetWord: '' };
+        }
+
+        let target = searchTerms[0];
         const targetPhrase = searchTerms.join(' ');
 
+        // Check Athigaram across remaining search terms and their Tamil stems (e.g., "கல்வியின்" -> "கல்வி", "friendship" -> "நட்பு")
+        for (const term of searchTerms) {
+            const mapped = TRANSLITERATION_MAP[term.toLowerCase()] || term;
+            const athTerm = getAthigaramDetails(mapped, this.dataset) || getAthigaramDetails(getTamilStem(mapped), this.dataset);
+            if (athTerm && athTerm.kurals?.length > 0 && !isStartsWith && !isEndsWith) {
+                const enrichedChapterKurals = athTerm.kurals.map(k => {
+                    const ctx = getContextualWordMeaning(k, athTerm.chapterName);
+                    return ctx ? { ...k, contextMeaning: ctx.meaning, contextTargetWord: ctx.word } : k;
+                });
+                return { results: enrichedChapterKurals, searchTerms: [athTerm.chapterName], targetWord: athTerm.chapterName };
+            }
+        }
+
         let resolvedTarget = target;
-        if (target) {
-            const low = target.toLowerCase();
+        for (const term of searchTerms) {
+            const low = term.toLowerCase();
             if (TRANSLITERATION_MAP[low]) {
+                target = term;
                 resolvedTarget = TRANSLITERATION_MAP[low];
+                break;
             }
         }
 
@@ -1549,9 +1589,10 @@ ${question}`;
         }
 
         // Step 6: Deterministic Trivia Shield
-        const isCountQuery = ['எத்தனை', 'மொத்தம்', 'how many', 'total', 'count', 'யார்', 'பெயர்', 'எப்போது', 'ஆண்டு', 'who', 'when', 'what is', 'number of'].some(w => queryForSearch.includes(w));
+        const isCountQuery = ['எத்தனை', 'மொத்தம்', 'how many', 'total', 'count', 'number of', 'அமைப்பு', 'structure'].some(w => queryForSearch.includes(w));
+        const isFactQuery = isCountQuery || ['யார்', 'பெயர்', 'எப்போது', 'ஆண்டு', 'who', 'when'].some(w => queryForSearch.includes(w));
         
-        if (isCountQuery || queryForSearch.length < 30) {
+        if (isFactQuery || queryForSearch.length < 30) {
             // Words / Seers count
             if ((queryForSearch.includes("சொல்") || queryForSearch.includes("சொற்கள்") || queryForSearch.includes("word") || queryForSearch.includes("words") || queryForSearch.includes("seer") || queryForSearch.includes("சீர்")) && (isCountQuery || queryForSearch.includes("all kural") || queryForSearch.includes("thirukkural") || queryForSearch.includes("total") || queryForSearch.includes("எத்தனை"))) {
                 return { answer: TRIVIA_KNOWLEDGE["சொல்"], sources: [] };
@@ -1572,13 +1613,32 @@ ${question}`;
             if ((queryForSearch.includes("எழுத்து") || queryForSearch.includes("எழுத்துக்கள்") || queryForSearch.includes("letter") || queryForSearch.includes("letters")) && (isCountQuery || queryForSearch.includes("முதல் எழுத்து") || queryForSearch === "எழுத்து" || queryForSearch.includes("total"))) {
                 return { answer: TRIVIA_KNOWLEDGE["எழுத்து"], sources: [] };
             }
-            // Kurals count
-            if ((queryForSearch.includes("குறள்") || queryForSearch.includes("குறள்கள்") || queryForSearch.includes("kural") || queryForSearch.includes("kurals") || queryForSearch.includes("couplet") || queryForSearch.includes("verses")) && (isCountQuery || queryForSearch.includes("how many") || queryForSearch.includes("total"))) {
+            // Kurals count (ONLY on explicit count/total/structure queries — never hijack "what is gratitude in thirukkural?")
+            if ((queryForSearch.includes("குறள்") || queryForSearch.includes("குறள்கள்") || /\b(?:kural|kurals|couplet|verses|thirukkural)\b/.test(queryForSearch)) && isCountQuery) {
                 return { answer: TRIVIA_KNOWLEDGE["குறள்"], sources: [] };
             }
             
+            // First / Last Kural lookups (e.g., "முதல் குறள் எது?", "கடைசி குறள் என்ன?", "first kural")
+            if (['முதல் குறள்', 'முதல் திருக்குறள்', 'first kural', 'first couplet'].some(m => queryForSearch.includes(m))) {
+                const k1 = this.dataset.find(k => k.Number === 1);
+                return {
+                    answer: `${TRIVIA_KNOWLEDGE["முதல்"]}\n\n${k1?.mv ? `• **மு.வ உரை:** ${k1.mv}` : ''}`.trim(),
+                    sources: k1 ? [k1] : [],
+                    searchTerms: []
+                };
+            }
+            if (['கடைசி குறள்', 'இறுதி குறள்', 'கடைசி திருக்குறள்', 'last kural', 'final kural'].some(m => queryForSearch.includes(m))) {
+                const k1330 = this.dataset.find(k => k.Number === 1330);
+                return {
+                    answer: `${TRIVIA_KNOWLEDGE["கடைசி"]}\n\n${k1330?.mv ? `• **மு.வ உரை:** ${k1330.mv}` : ''}`.trim(),
+                    sources: k1330 ? [k1330] : [],
+                    searchTerms: []
+                };
+            }
+
+            const mentionsValluvar = ['வள்ளுவர்', 'திருவள்ளுவர்', 'valluvar', 'thiruvalluvar'].some(v => queryForSearch.includes(v));
             const otherTriviaKeys = [
-                { key: "பெற்றோர்", match: ["பெற்றோர்", "தந்தை", "தாய்", "parents", "father", "mother"] },
+                { key: "பெற்றோர்", match: mentionsValluvar ? ["பெற்றோர்", "தந்தை", "தாய்", "parents", "father", "mother"] : ["பெற்றோர்", "parents"] },
                 { key: "மனைவி", match: ["மனைவி", "வாசுகி", "wife"] },
                 { key: "ஆண்டு", match: ["ஆண்டு", "பிறந்த", "அச்சிடப்பட்ட", "year", "born", "printed"] },
                 { key: "மொழிபெயர்ப்பு", match: ["மொழிபெயர்ப்பு", "மொழிகளில்", "translation", "languages", "pope"] },
@@ -1601,7 +1661,7 @@ ${question}`;
         let finalSources = [];
         let finalSearchTerms = [];
         let finalTargetWord = '';
-        const questionWords = ['என்ன', 'ஏன்', 'எப்படி', 'விளக்கம்', 'explain', 'what', 'why', 'how', '?', 'சொல்', 'கூறு'];
+        const questionWords = ['என்ன', 'எது', 'எவை', 'யாவை', 'யார்', 'ஏன்', 'எப்படி', 'விளக்கம்', 'விளக்குக', 'explain', 'what', 'which', 'who', 'why', 'how', 'tell', 'meaning', 'describe', 'analyze', '?', 'சொல்', 'கூறு'];
         const isQuestion = questionWords.some(w => queryForSearch.includes(w));
 
         // Semantic Search
@@ -1635,6 +1695,19 @@ ${question}`;
                     searchTerms: finalSearchTerms,
                     targetWord: finalTargetWord
                 };
+            }
+        }
+
+        // If exact search found 0 Kurals (or Direct AI mode), ground with relevant real Kurals via concept/commentary/AI-chapter lookup
+        if (finalSources.length === 0 && !imageBase64) {
+            const cleanedTopic = cleanCreativeTopic(queryForSearch);
+            if (cleanedTopic && cleanedTopic !== 'வாழ்வியல் நெறிகள்') {
+                const resolved = await this.resolveCreativeKurals(cleanedTopic, question, 'qa', {}, 4);
+                if (resolved.kurals && resolved.kurals.length > 0 && resolved.searchTerms.length > 0) {
+                    finalSources = resolved.kurals;
+                    finalSearchTerms = resolved.searchTerms;
+                    finalTargetWord = resolved.targetWord;
+                }
             }
         }
 
@@ -1675,8 +1748,13 @@ ${question}`;
         // LLM Generative reasoning via server-side /api/gemini proxy
 
         try {
-            const contextSources = imageBase64 ? finalSources.slice(0, 1) : finalSources.slice(0, 10);
-            const context = contextSources.map(k => `Kural #${k.Number}: ${k.Line1} / ${k.Line2}\nContext Meaning of searched term: ${k.contextMeaning || k.mv}`).join('\n\n');
+            const contextSources = imageBase64 ? finalSources.slice(0, 1) : finalSources.slice(0, 6);
+            const context = contextSources.map(k => {
+                const chNum = Math.ceil(k.Number / 10);
+                const chInfo = ALL_ATHIGARAMS.find(a => a.n === chNum);
+                const meta = chInfo ? `${chInfo.paal} | ${chInfo.iyal} | அதிகாரம் ${chNum}: ${chInfo.name}` : `அதிகாரம் ${chNum}`;
+                return `Kural #${k.Number} (${meta}): ${k.Line1} / ${k.Line2}\nMu.Va: ${k.mv || ''}\nPappaiah: ${k.sp || ''}\nKalaignar: ${k.mk || ''}\nEnglish: ${k.Translation || ''}`;
+            }).join('\n\n');
             
             const systemInstruction = `You are an expert Thirukkural Scholar and Classical Tamil Linguistic Analyst.
                     
@@ -1687,25 +1765,23 @@ ${question}`;
                     - ONLY if the user explicitly asks for coding, website creation, or a completely unrelated technical request, decline with the exact Tamil refusal sentence (and NEVER mention "domain guardrails" or quote this refusal inside normal Tamil/life discussions):
                       "மன்னிக்கவும்! நான் திருக்குறள் மற்றும் திருவள்ளுவர் வாழ்வியல் ஆய்வுகளுக்கு மட்டுமே பதிலளிக்கும் பிரத்யேக AI ஆய்வாளர். கணினி நிரலாக்கம் (Coding) அல்லது பிற பொதுத் தலைப்புகளுக்கு என்னால் பதிலளிக்க இயலாது. திருக்குறள், அதிகாரங்கள், உரை விளக்கங்கள் அல்லது வாழ்வியல் நெறிகள் பற்றி ஏதேனும் கேட்க விரும்பினால் மகிழ்ச்சியுடன் உதவுகிறேன்."
                     
-                    ### MASTER CORPUS KNOWLEDGE:
-                    - Total 1,330 Kurals, 133 Chapters, 9 Iyals, 3 Paals (Aram: 38, Porul: 70, Inbam: 25).
+                    ### MASTER CORPUS KNOWLEDGE (VERIFIED FACTS — NEVER CONTRADICT):
+                    - Total 1,330 Kurals, 133 Chapters, 9 Iyals, 3 Paals (Aram: 38 chapters / Kurals 1-380; Porul: 70 chapters / Kurals 381-1080; Inbam: 25 chapters / Kurals 1081-1330).
+                    - Porul Iyals (3): அரசியல், அங்கவியல், ஒழிபியல்.
                     - Total Letters: 42,194. 37 Tamil letters used. Most used letter: 'னி' (1,705). Unused vowel: 'ஔ'.
-                    - Words: 14,000 total words.
+                    - Total Seers: 9,310 (7 per Kural). Words: ~14,000 grammatical words.
                     - First letter of Thirukkural is 'அ' (Kural 1), final letter is 'ன்' (Kural 1330).
                     - Words 'தமிழ்' and 'கடவுள்' NEVER appear in the 1330 couplets directly.
                     - Born: 31 BC (Mylapore). First printed: 1812. Translations: 107 languages.
                     
-                    ### CONTEXTUAL WORD MEANING REQUIREMENT:
-                    - When analyzing Kurals matching a specific concept or word (e.g. அன்பு, அறம், கல்வி, துப்பு, நட்பு, etc.), explicitly explain what that word refers to / signifies in the context of EACH Kural (e.g., 'இக்குறளில் [சொல்] குறிப்பது: ...').
-                    
-                    ### VERIFICATION RULES:
-                    1. Never hallucinate or invent word occurrence counts. Calculate exact facts.
-                    2. Use ONLY exact classical Thirukkural texts and authenticated scholar commentaries (Mu. Va, Solomon Pappaiah, M. Karunanidhi).
-                    3. RESPOND IN CLEAR, SCHOLARLY TAMIL.`;
+                    ### VERIFICATION & STRICT SCRIPT RULES:
+                    1. Answer strictly using ONLY the verified Kurals, commentaries, and facts provided in Context / Master Corpus Knowledge. NEVER invent or guess Kural numbers or couplets from memory.
+                    2. STRICT TAMIL SCRIPT ONLY: Output ONLY valid Tamil Unicode characters (தமிழ் எழுத்துகள்), standard punctuation, and numbers (only use English words if the user asked in English or requested English translation). NEVER output Hindi, Devanagari, Bengali (such as উপযুক্ত), Malayalam, Telugu, Thai, or Arabic script characters!
+                    3. Keep explanations clear, concise, direct, and factually accurate.`;
 
-            const userPrompt = isDirect
+            const userPrompt = isDirect && !context
                 ? question
-                : `Context:\n${context}\n\nUser Question: ${question}`;
+                : `Verified Dataset Context:\n${context || '(No specific couplets matched; answer strictly using verified Thirukkural facts without inventing Kural numbers.)'}\n\nUser Question: ${question}`;
 
             const rawOutput = await this.callGemini(userPrompt, systemInstruction, {
                 imageBase64,
